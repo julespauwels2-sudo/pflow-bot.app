@@ -73,14 +73,36 @@ export default function InboxPage() {
     return () => clearTimeout(t);
   }, [recherche]);
   const qRef = useRef("");
-  const refresh = useCallback(async () => {
+  // Une seule lecture de la liste à la fois : si elle est lente, les rafraîchissements (5 s, temps réel)
+  // ne s'empilent plus ; une seule relecture est faite à la fin.
+  const listeEnCours = useRef<Promise<void> | null>(null);
+  const relire = useRef(false);
+  const refresh = useCallback(async (): Promise<void> => {
+    const lireListe = async () => {
+      try {
+        const query = qRef.current ? `?q=${encodeURIComponent(qRef.current)}` : "";
+        const data = await api<{ available: boolean; missing?: string[]; mode?: "supabase" | "memory"; canaux?: InboxCanal[] }>(`/api/inbox${query}`);
+        if (!data.available) setState({ status: "off", missing: data.missing ?? [] });
+        else setState({ status: "ready", mode: data.mode!, canaux: data.canaux ?? [] });
+      } catch (error) {
+        setState({ status: "error", error: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    if (listeEnCours.current) {
+      relire.current = true;
+      return listeEnCours.current;
+    }
+    const tour = (async () => {
+      do {
+        relire.current = false;
+        await lireListe();
+      } while (relire.current);
+    })();
+    listeEnCours.current = tour;
     try {
-      const query = qRef.current ? `?q=${encodeURIComponent(qRef.current)}` : "";
-      const data = await api<{ available: boolean; missing?: string[]; mode?: "supabase" | "memory"; canaux?: InboxCanal[] }>(`/api/inbox${query}`);
-      if (!data.available) setState({ status: "off", missing: data.missing ?? [] });
-      else setState({ status: "ready", mode: data.mode!, canaux: data.canaux ?? [] });
-    } catch (error) {
-      setState({ status: "error", error: error instanceof Error ? error.message : String(error) });
+      await tour;
+    } finally {
+      listeEnCours.current = null;
     }
   }, []);
 
