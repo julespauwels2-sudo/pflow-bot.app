@@ -39,7 +39,20 @@ const EXPLICATIONS: Record<InboxConversation["etat"]["code"], string> = {
   main: "Tu as repris la main : le bot se tait jusqu'à ce que tu le lui rendes.",
 };
 
-export function BarreEtat({ conv, onTakeOver, onRelease, sombre = false }: { conv: InboxConversation; onTakeOver: () => void; onRelease: () => void; sombre?: boolean }) {
+export function BarreEtat({
+  conv,
+  onTakeOver,
+  onRelease,
+  onEnvoyerDemo,
+  sombre = false,
+}: {
+  conv: InboxConversation;
+  onTakeOver: () => void;
+  onRelease: () => void;
+  /** Numéro PFlow (démos), administrateurs : le bot envoie l'accueil de Mint Bun au prospect. */
+  onEnvoyerDemo?: () => void;
+  sombre?: boolean;
+}) {
   const enPause = conv.etat.code === "transfert" || conv.etat.code === "equipe" || conv.etat.code === "main";
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="inbox-barre-etat">
@@ -51,6 +64,11 @@ export function BarreEtat({ conv, onTakeOver, onRelease, sombre = false }: { con
       ) : (
         <button type="button" onClick={onTakeOver} className="min-h-11 rounded-full border border-ink/15 carte px-4 text-sm font-bold text-ink" data-testid="inbox-reprendre">
           ✋ Reprendre la main
+        </button>
+      )}
+      {onEnvoyerDemo && (
+        <button type="button" onClick={onEnvoyerDemo} className="min-h-11 rounded-full border border-ink/15 carte px-4 text-sm font-bold text-ink" data-testid="inbox-envoyer-demo">
+          ▶️ Envoyer la démo
         </button>
       )}
       <p className={`w-full text-xs leading-snug ${sombre ? "text-white/70" : "text-muted"}`}>

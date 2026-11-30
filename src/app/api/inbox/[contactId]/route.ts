@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canauxPermis, idsCanauxVisibles, inboxAccess, type InboxAccess } from "@/channels/core/api-helpers";
+import { envoyerDemo } from "@/channels/core/envoyer-demo";
 import { applyInboxAction, InboxError, InboxSendError, messageText } from "@/channels/core/inbox";
 
 export const runtime = "nodejs";
@@ -31,6 +32,7 @@ export async function GET(request: Request, { params }: Params) {
 const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("reprendre") }),
   z.object({ type: z.literal("relancer") }),
+  z.object({ type: z.literal("envoyer_demo") }),
   z.object({ type: z.literal("repondre"), texte: z.string().max(4096) }),
   z.object({ type: z.literal("lu"), at: z.string().datetime({ offset: true }) }),
 ]);
@@ -53,6 +55,22 @@ export async function POST(request: Request, { params }: Params) {
   // Conversation lue sur cet appareil : enregistrée pour l'utilisateur (non-lus synchronisés entre appareils).
   if (parsed.data.type === "lu") {
     return NextResponse.json({ ok: await store.markLu(access.userId, contactId, new Date(parsed.data.at).toISOString()) });
+  }
+  // « ▶️ Envoyer la démo » (numéro PFlow, administrateurs) : le bot envoie l'accueil de Mint Bun au prospect.
+  if (parsed.data.type === "envoyer_demo") {
+    if (access.role !== "admin") return NextResponse.json({ error: "Compte non autorisé." }, { status: 403 });
+    const canal = canaux.find((c) => c.id === contact.canalId);
+    const deps = canal ? access.runtime.deps(canal.plateforme) : null;
+    if (!canal || !deps) return NextResponse.json({ error: "Numéro introuvable ou non configuré." }, { status: 400 });
+    try {
+      const result = await envoyerDemo(deps, contact, canal, new Date());
+      console.log(`[envoyer-demo] contact ${contact.id} : ${result.envoyes} envoyé(s)${result.erreurs.length ? `, erreurs : ${result.erreurs.join(" | ")}` : ""}`);
+      if (result.envoyes === 0) return NextResponse.json({ error: `Démo non envoyée : ${result.erreurs.join(" ; ") || "le bot n'a rien répondu"}` }, { status: 502 });
+      return NextResponse.json({ ok: true, pause: null, envoyes: result.envoyes });
+    } catch (error) {
+      const status = error instanceof InboxError ? 400 : 502;
+      return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status });
+    }
   }
   try {
     const result = await applyInboxAction({ store, senders: access.runtime.senders, now: new Date(), contact, canaux }, contactId, parsed.data);

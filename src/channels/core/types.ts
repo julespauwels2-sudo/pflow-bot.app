@@ -246,6 +246,11 @@ export interface InboundEvent {
    * `messageWamid` : dernier message du client (accusé de lecture).
    */
   reprise?: { messageWamid?: string };
+  /**
+   * Démo envoyée par PFlow depuis la boîte de réception (« Envoyer la démo », numéro PFlow) : pas un message du
+   * client. Rien n'est enregistré comme message entrant, pas d'accusé de lecture, et la fenêtre de 24 h ne bouge pas.
+   */
+  lancement?: true;
 }
 
 export interface StatusEvent {
