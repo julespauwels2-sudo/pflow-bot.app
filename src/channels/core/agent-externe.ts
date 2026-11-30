@@ -9,8 +9,13 @@
  * Réglage (variable d'environnement, serveur uniquement) :
  *   AGENTS_EXTERNES={"<id du canal>":{"url":"https://…","cle":"NOM_DE_LA_VARIABLE_DE_LA_CLE"}}
  * La clé partagée vit dans sa propre variable (jamais dans le JSON). Sans réglage valable : rien ne change.
+ *
+ * Canal masqué : un canal confié à un agent externe n'est pas un client de PFlow Bots. Il ne figure ni dans le CRM
+ * (connexion « client hors CRM », sans resto), ni dans les pages de PFlow Bots (État, boîte de réception, liste des
+ * connexions) : le stockage le retire des listes (masquerCanaux). La liste de test du canal ne s'applique pas : le
+ * service a sa propre liste de numéros autorisés (pour Cedyan : AGENT_NUMEROS ; les autres reçoivent un message fixe).
  */
-import type { StoredMessage } from "./types";
+import type { ChannelStore, StoredMessage } from "./types";
 
 export interface AgentExterne {
   url: string;
@@ -84,4 +89,19 @@ export async function appelerAgent(
   if (!reponse) throw new Error(`Agent externe : réponse vide (HTTP ${r.status})`);
   // Limite WhatsApp d'un message texte : 4 096 caractères.
   return reponse.slice(0, 4000);
+}
+
+/**
+ * Le stockage tel que le voient les pages : les canaux masqués sont retirés de listCanaux (État, boîte de réception,
+ * diagnostics, relances). La réception des messages passe par canalByAccount et n'est pas touchée.
+ */
+export function masquerCanaux(store: ChannelStore, masques: ReadonlySet<string>): ChannelStore {
+  if (masques.size === 0) return store;
+  return new Proxy(store, {
+    get(cible, nom) {
+      if (nom === "listCanaux") return async () => (await cible.listCanaux()).filter((c) => !masques.has(c.id));
+      const v = Reflect.get(cible, nom, cible);
+      return typeof v === "function" ? v.bind(cible) : v;
+    },
+  });
 }

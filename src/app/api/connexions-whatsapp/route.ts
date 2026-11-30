@@ -59,7 +59,12 @@ export async function GET(request: Request) {
     ]),
   );
   try {
-    connexions = (await a.rt.connexions.list(50)).map((c) => ({
+    // Canal confié à un agent externe (ex. assistant du QG Cedyan) : pas un client, absent de la liste, avec les
+    // anciennes demandes du même client hors CRM (même nom).
+    const toutes = await a.rt.connexions.list(50);
+    const masque = (c: (typeof toutes)[number]) => Boolean(c.canalId && a.rt.canauxMasques.has(c.canalId));
+    const nomsMasques = new Set(toutes.filter((c) => masque(c) && c.clientTest && c.libelle).map((c) => c.libelle));
+    connexions = toutes.filter((c) => !masque(c) && !(c.clientTest && c.libelle && nomsMasques.has(c.libelle))).map((c) => ({
       id: c.id,
       restaurantId: c.restaurantId,
       nomResto: c.libelle ?? noms.get(c.restaurantId) ?? "Resto inconnu",

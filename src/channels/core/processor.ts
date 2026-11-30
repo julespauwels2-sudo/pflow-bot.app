@@ -124,7 +124,8 @@ async function processInbound(event: InboundEvent, deps: ProcessorDeps, report: 
     report.skipped.push({ wamid: event.wamid, reason: "canal coupé : rien enregistré" });
     return;
   }
-  if (canal.etat === "test" && !canal.testNumeros.includes(event.waId)) {
+  // Canal confié à un agent externe (canal masqué) : le service applique sa propre liste de numéros autorisés.
+  if (canal.etat === "test" && !deps.agentsExternes?.[canal.id] && !canal.testNumeros.includes(event.waId)) {
     // Ni contact, ni message : seulement une trace avec les 4 derniers chiffres (page État, « hors liste de test »),
     // supprimée avec le journal des notifications (30 jours). La clé est une empreinte de l'identifiant du message
     // (le wamid de WhatsApp contient le numéro encodé : il n'est pas gardé).

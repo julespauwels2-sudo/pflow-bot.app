@@ -19,7 +19,7 @@ import type { WorkspaceData } from "@/data/types";
 import { createInstagramSender } from "../instagram/send";
 import { createGraphClient } from "../whatsapp/graph";
 import { transcriberFromEnv, voiceLimitsFromEnv } from "../voice/transcriber";
-import { agentsExternesFromEnv } from "./agent-externe";
+import { agentsExternesFromEnv, masquerCanaux } from "./agent-externe";
 import { orderBridgeFromEnv } from "../pflow-order/pont";
 import { demoDirectory } from "@/demos/lifecycle";
 import { loadBotFromWorkspace } from "./bot-loader";
@@ -78,6 +78,8 @@ export interface ChannelsRuntime {
   workspace(): Promise<WorkspaceData>;
   /** « Connecter votre WhatsApp » (Embedded Signup) : demandes de connexion et jetons chiffrés des clients. */
   connexions: ConnexionStore;
+  /** Canaux masqués (confiés à un agent externe) : absents des pages de PFlow Bots. */
+  canauxMasques: ReadonlySet<string>;
   /** Lecture de page_livraison(slug) dans le CRM (option livraison d'un resto) ; absente en mode mémoire. */
   pageLivraison?: (slug: string) => Promise<unknown>;
 }
@@ -198,6 +200,10 @@ async function buildRuntime(): Promise<ChannelsRuntime> {
     pageLivraison = (slug) => db.readFunction!("page_livraison", { p_slug: slug });
   }
 
+  // Canaux confiés à un agent externe : masqués dans toutes les pages (voir masquerCanaux).
+  const canauxMasques: ReadonlySet<string> = new Set(Object.keys(agentsExternes));
+  store = masquerCanaux(store, canauxMasques);
+
   // WhatsApp : chaque numéro connecté par l'Embedded Signup envoie avec le jeton de SON client (gardé chiffré) ; les
   // autres (numéros du compte PFlow) avec le jeton général. Cache de 5 min ; une erreur : le jeton général.
   const wa = readWhatsAppConfig();
@@ -228,6 +234,7 @@ async function buildRuntime(): Promise<ChannelsRuntime> {
   return {
     mode: storeMode(),
     store,
+    canauxMasques,
     connexions,
     senders: sendersByPlatform,
     workspace,

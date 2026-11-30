@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { OutgoingMessage } from "@/engine";
-import { agentsExternesFromEnv, historiqueAgent, AGENT_REPONSE_SECOURS } from "../agent-externe";
+import { agentsExternesFromEnv, historiqueAgent, masquerCanaux, AGENT_REPONSE_SECOURS } from "../agent-externe";
 import { createMemoryChannelStore } from "../memory-store";
 import { processEvents } from "../processor";
 import type { Canal, InboundEvent, StoredMessage } from "../types";
@@ -62,9 +62,17 @@ describe("agent externe", () => {
     expect(s.botCharge()).toBe(0);
   });
 
-  it("canal en test : un numéro hors liste n'atteint jamais l'agent", async () => {
-    const s = setup();
+  it("canal en test : un numéro hors liste va quand même à l'agent, qui applique sa propre liste", async () => {
+    const s = setup({ reponse: () => new Response(JSON.stringify({ reponse: "Bonjour, ici Cedyan Energy." }), { status: 200 }) });
     await s.envoyer(INCONNU, { kind: "text", text: "Bonjour" });
+    expect(s.appels.map((a) => a.corps.de)).toEqual([INCONNU]);
+    expect(s.sent.map((x) => x.m)).toEqual([{ kind: "text", text: "Bonjour, ici Cedyan Energy." }]);
+    expect(s.botCharge()).toBe(0);
+  });
+
+  it("canal coupé : rien ne part à l'agent", async () => {
+    const s = setup({ etat: "coupe" });
+    await s.envoyer(YANN, { kind: "text", text: "Bonjour" });
     expect(s.appels).toHaveLength(0);
     expect(s.sent).toHaveLength(0);
   });
@@ -113,5 +121,24 @@ describe("historique transmis", () => {
       msg("echo", { texte: "écrit par Yann" }),
       msg("sortant", { kind: "text", text: "Salut Yann" }, "envoye"),
     ])).toEqual([{ role: "client", texte: "bonjour" }, { role: "agent", texte: "Salut Yann" }]);
+  });
+});
+
+describe("canal masqué", () => {
+  const canal = (id: string, accountId: string): Canal => ({
+    id, restaurantId: id, plateforme: "whatsapp", accountId, triggerMode: "toujours", coexistence: false,
+    echoPauseHours: 12, handoffPauseHours: 24, sessionMinutes: 30, etat: "actif", testNumeros: [],
+  });
+  it("absent des listes, mais toujours trouvé pour recevoir les messages", async () => {
+    const brut = createMemoryChannelStore([canal("resto-1", "111"), canal("canal-cedyan", "222")]);
+    const store = masquerCanaux(brut, new Set(["canal-cedyan"]));
+    expect((await store.listCanaux()).map((c) => c.id)).toEqual(["resto-1"]);
+    expect((await store.canalByAccount("whatsapp", "222"))?.id).toBe("canal-cedyan");
+    const contact = await store.getOrCreateContact("resto-1", YANN);
+    expect(contact.canalId).toBe("resto-1");
+  });
+  it("sans canal masqué : le stockage est rendu tel quel", () => {
+    const brut = createMemoryChannelStore([]);
+    expect(masquerCanaux(brut, new Set())).toBe(brut);
   });
 });
