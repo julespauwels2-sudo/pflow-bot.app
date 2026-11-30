@@ -19,6 +19,7 @@ import type { WorkspaceData } from "@/data/types";
 import { createInstagramSender } from "../instagram/send";
 import { createGraphClient } from "../whatsapp/graph";
 import { transcriberFromEnv, voiceLimitsFromEnv } from "../voice/transcriber";
+import { agentsExternesFromEnv } from "./agent-externe";
 import { orderBridgeFromEnv } from "../pflow-order/pont";
 import { demoDirectory } from "@/demos/lifecycle";
 import { loadBotFromWorkspace } from "./bot-loader";
@@ -157,6 +158,7 @@ async function buildRuntime(): Promise<ChannelsRuntime> {
   const secret = env("PFLOW_BOTS_SECRET") || undefined;
   const transcriber = transcriberFromEnv();
   const demoAnswer = demoCompletionFromEnv();
+  const agentsExternes = agentsExternesFromEnv(env);
   let store: ChannelStore;
   let connexions: ConnexionStore;
   let repos: Repositories;
@@ -247,6 +249,7 @@ async function buildRuntime(): Promise<ChannelsRuntime> {
         demoAnswer,
         voiceLimits: voiceLimitsFromEnv(),
         orderBridge: storeMode() === "memory" ? undefined : orderBridgeFromEnv(),
+        agentsExternes,
       };
     },
   };
