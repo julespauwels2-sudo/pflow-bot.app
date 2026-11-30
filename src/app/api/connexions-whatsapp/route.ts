@@ -59,7 +59,13 @@ export async function GET(request: Request) {
     ]),
   );
   try {
-    connexions = (await a.rt.connexions.list(50)).map((c) => ({
+    // Agent WhatsApp hors restauration (ex. assistant du QG Cedyan) : marqué « Agent » ; ses anciennes demandes de lien
+    // (même nom, jamais terminées) ne sont plus montrées.
+    const toutes = await a.rt.connexions.list(50);
+    const estAgent = (c: (typeof toutes)[number]) => Boolean(c.canalId && a.rt.canauxAgents.has(c.canalId));
+    const nomsAgents = new Set(toutes.filter((c) => estAgent(c) && c.clientTest && c.libelle).map((c) => c.libelle));
+    connexions = toutes.filter((c) => estAgent(c) || !(c.clientTest && c.libelle && nomsAgents.has(c.libelle))).map((c) => ({
+      agent: estAgent(c),
       id: c.id,
       restaurantId: c.restaurantId,
       nomResto: c.libelle ?? noms.get(c.restaurantId) ?? "Resto inconnu",

@@ -19,7 +19,7 @@ import type { WorkspaceData } from "@/data/types";
 import { createInstagramSender } from "../instagram/send";
 import { createGraphClient } from "../whatsapp/graph";
 import { transcriberFromEnv, voiceLimitsFromEnv } from "../voice/transcriber";
-import { agentsExternesFromEnv } from "./agent-externe";
+import { agentsExternesFromEnv, masquerCanaux } from "./agent-externe";
 import { orderBridgeFromEnv } from "../pflow-order/pont";
 import { demoDirectory } from "@/demos/lifecycle";
 import { loadBotFromWorkspace } from "./bot-loader";
@@ -78,6 +78,10 @@ export interface ChannelsRuntime {
   workspace(): Promise<WorkspaceData>;
   /** « Connecter votre WhatsApp » (Embedded Signup) : demandes de connexion et jetons chiffrés des clients. */
   connexions: ConnexionStore;
+  /** Agents WhatsApp hors restauration (canaux confiés à un agent externe) : identifiants des canaux. */
+  canauxAgents: ReadonlySet<string>;
+  /** Ces canaux eux-mêmes (le stockage `store` les retire de ses listes : boîte de réception, relances, diagnostics). */
+  listAgents(): Promise<Canal[]>;
   /** Lecture de page_livraison(slug) dans le CRM (option livraison d'un resto) ; absente en mode mémoire. */
   pageLivraison?: (slug: string) => Promise<unknown>;
 }
@@ -198,6 +202,11 @@ async function buildRuntime(): Promise<ChannelsRuntime> {
     pageLivraison = (slug) => db.readFunction!("page_livraison", { p_slug: slug });
   }
 
+  // Agents WhatsApp hors restauration : leur propre case sur la page État, absents du reste (voir masquerCanaux).
+  const canauxAgents: ReadonlySet<string> = new Set(Object.keys(agentsExternes));
+  const storeComplet = store;
+  store = masquerCanaux(store, canauxAgents);
+
   // WhatsApp : chaque numéro connecté par l'Embedded Signup envoie avec le jeton de SON client (gardé chiffré) ; les
   // autres (numéros du compte PFlow) avec le jeton général. Cache de 5 min ; une erreur : le jeton général.
   const wa = readWhatsAppConfig();
@@ -228,6 +237,8 @@ async function buildRuntime(): Promise<ChannelsRuntime> {
   return {
     mode: storeMode(),
     store,
+    canauxAgents,
+    listAgents: async () => (await storeComplet.listCanaux()).filter((c) => canauxAgents.has(c.id)),
     connexions,
     senders: sendersByPlatform,
     workspace,

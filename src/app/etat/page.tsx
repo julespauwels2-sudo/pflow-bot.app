@@ -23,6 +23,8 @@ interface SystemStatus {
   /** L'appli iPhone « PFlow » (via le CRM) : configurée, iPhone actifs (null : ne répond pas). */
   appli?: { configure: boolean; appareils: number | null };
   horsListe?: { at: string; fin: string }[];
+  /** Agents WhatsApp hors restauration (ex. assistant du QG Cedyan) : leur propre case. */
+  agents?: { id: string; nom: string; numero: string; etat: string; service: string }[];
   jetonsEnDanger?: { resto: string; joursRestants: number | null; erreur?: string }[];
   erreurCanaux?: string;
 }
@@ -264,6 +266,7 @@ function ServerCards({ data }: { data: SystemStatus }) {
       </Card>
 
       {data.comptes.length > 0 && <CanauxCard comptes={data.comptes} />}
+      {data.agents && data.agents.length > 0 && <AgentsCard agents={data.agents} />}
       {data.canaux.some((c) => c.plateforme === "whatsapp" && c.configure) && <WhatsAppAccessCard />}
       {data.canaux.some((c) => c.plateforme === "whatsapp" && c.configure) && <WhatsAppAccountsCard />}
       {data.canaux.some((c) => c.plateforme === "whatsapp" && c.configure) && <EnregistrerNumeroCard />}
@@ -854,6 +857,66 @@ const ETATS: Record<string, { label: string; confirm: string }> = {
 };
 
 /** Canaux : état et bascule (test ↔ actif ↔ coupé), avec confirmation. */
+const ETATS_AGENT: Record<string, { label: string; bouton: string; confirm: string }> = {
+  actif: { label: "en service", bouton: "Remettre en service", confirm: "Remettre cet agent en service ?\n\nIl répond de nouveau aux numéros autorisés par son service." },
+  test: { label: "en service", bouton: "Remettre en service", confirm: "Remettre cet agent en service ?\n\nIl répond de nouveau aux numéros autorisés par son service." },
+  coupe: { label: "coupé", bouton: "Couper", confirm: "COUPER cet agent ?\n\nIl ne répond plus du tout sur ce numéro, jusqu'à « Remettre en service »." },
+};
+
+/**
+ * Agents WhatsApp hors restauration (canaux confiés à un agent externe, réglés par AGENTS_EXTERNES) : pas des restos,
+ * à part des canaux. L'agent applique sa propre liste de numéros autorisés ; ici, seulement le couper ou le remettre.
+ */
+function AgentsCard({ agents }: { agents: NonNullable<SystemStatus["agents"]> }) {
+  const [list, setList] = useState(agents);
+  const [error, setError] = useState("");
+  async function change(id: string, etat: "test" | "coupe") {
+    if (!window.confirm(ETATS_AGENT[etat].confirm)) return;
+    setError("");
+    try {
+      const token = await accessToken();
+      const response = await fetch("/api/etat/canal", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ id, etat }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(body.error ?? `Erreur ${response.status}`);
+      setList((l) => l.map((c) => (c.id === id ? { ...c, etat } : c)));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  return (
+    <Card title="Agents WhatsApp (hors restauration)" className="lg:col-span-2">
+      <ul className="divide-y divide-rule text-sm" data-testid="agents">
+        {list.map((c) => (
+          <li key={c.id} className="flex flex-wrap items-center gap-2 py-2">
+            <span className="font-medium">{c.nom}</span>
+            <span className="text-muted">
+              WhatsApp · {c.numero} · réponses par {c.service}
+            </span>
+            <Badge tone={c.etat === "coupe" ? "warning" : "success"}>{ETATS_AGENT[c.etat]?.label ?? c.etat}</Badge>
+            <span className="ml-auto">
+              <Button variant="secondary" onClick={() => change(c.id, c.etat === "coupe" ? "test" : "coupe")}>
+                {c.etat === "coupe" ? ETATS_AGENT.test.bouton : ETATS_AGENT.coupe.bouton}
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <div className="mt-3">
+          <Notice tone="error">{error}</Notice>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted">
+        Ni flux ni IA de PFlow Bots : chaque message part au service de l&apos;agent, qui a sa propre liste de numéros autorisés. Pas dans le CRM, pas dans la boîte de réception. Réglage : AGENTS_EXTERNES (docs/etape-c/agent-externe-cedyan.md).
+      </p>
+    </Card>
+  );
+}
+
 function CanauxCard({ comptes }: { comptes: SystemStatus["comptes"] }) {
   const [list, setList] = useState(comptes);
   const [error, setError] = useState("");

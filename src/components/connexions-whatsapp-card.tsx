@@ -16,6 +16,8 @@ interface Ligne {
   nomResto: string;
   etat: "lien_envoye" | "en_cours" | "terminee" | "erreur" | "annulee" | "expiree" | "debranchee";
   clientTest?: boolean;
+  /** Agent WhatsApp hors restauration (canal confié à un agent externe). */
+  agent?: boolean;
   expireLe: string;
   creeLe: string;
   termineLe: string | null;
@@ -222,7 +224,7 @@ export function ConnexionsWhatsAppCard() {
                 <div className="flex flex-wrap items-center gap-2">
                   <strong>{c.nomResto}</strong>
                   <Badge tone={ETATS[c.etat].ton}>{ETATS[c.etat].texte}</Badge>
-                  {c.clientTest && <Badge tone="info">Client test</Badge>}
+                  {c.agent ? <Badge tone="info">Agent WhatsApp</Badge> : c.clientTest && <Badge tone="info">Client test</Badge>}
                   {c.numeroAffiche && <span className="text-muted">{c.numeroAffiche}</span>}
                   <span className="text-xs text-muted">
                     créé le {date(c.creeLe)}
