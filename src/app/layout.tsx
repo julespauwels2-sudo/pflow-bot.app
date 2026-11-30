@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { AuthGate } from "@/components/auth-gate";
+import { AnnonceCheminCrm, SCRIPT_DANS_CRM } from "@/components/dans-crm";
 import { PwaRegister } from "@/components/pwa";
+import { Suspense } from "react";
 import "./globals.css";
 
 // Polices de la charte PFlow (mêmes fichiers que le CRM) : Anton pour les titres, Plus Jakarta Sans pour le texte.
@@ -41,9 +43,16 @@ export const viewport: Viewport = { themeColor: "#0A1236", viewportFit: "cover" 
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fr" className={`${anton.variable} ${jakarta.variable}`}>
+    <html lang="fr" className={`${anton.variable} ${jakarta.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Dans l'onglet PFlow Bots du CRM : en-tête caché avant l'affichage (voir components/dans-crm.tsx) */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_DANS_CRM }} />
+      </head>
       <body className="min-h-screen antialiased">
         <PwaRegister />
+        <Suspense fallback={null}>
+          <AnnonceCheminCrm />
+        </Suspense>
         <AuthGate>{children}</AuthGate>
       </body>
     </html>
