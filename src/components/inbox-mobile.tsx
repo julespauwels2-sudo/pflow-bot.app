@@ -130,6 +130,7 @@ export function MobileConversation({
   onBack,
   onTakeOver,
   onRelease,
+  onEnvoyerDemo,
   onReply,
   onRetry,
 }: {
@@ -142,6 +143,8 @@ export function MobileConversation({
   onBack: () => void;
   onTakeOver: () => Promise<void> | void;
   onRelease: () => Promise<void> | void;
+  /** Numéro PFlow (démos), administrateurs : « ▶️ Envoyer la démo ». */
+  onEnvoyerDemo?: () => Promise<void> | void;
   onReply: (texte: string) => void;
   onRetry: (tempId: string) => void;
 }) {
@@ -215,7 +218,13 @@ export function MobileConversation({
           </span>
         </div>
         <div className="px-3 pb-3">
-          <BarreEtat conv={conv} onTakeOver={() => void onTakeOver()} onRelease={() => void onRelease()} sombre />
+          <BarreEtat
+            conv={conv}
+            onTakeOver={() => void onTakeOver()}
+            onRelease={() => void onRelease()}
+            {...(onEnvoyerDemo ? { onEnvoyerDemo: () => void onEnvoyerDemo() } : {})}
+            sombre
+          />
         </div>
       </header>
 

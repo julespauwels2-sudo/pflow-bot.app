@@ -141,7 +141,7 @@ async function processInbound(event: InboundEvent, deps: ProcessorDeps, report: 
   event = await transcribeVoice(event, contact.id, deps, report);
   const echo = event.message.kind === "echo";
   // Reprise programmée : les messages du client sont déjà enregistrés (rien de nouveau à noter).
-  const inbound = event.reprise ? null : await store.addMessage({
+  const inbound = event.reprise || event.lancement ? null : await store.addMessage({
     canalId: canal.id,
     contactId: contact.id,
     sens: echo ? "echo" : "entrant",
@@ -274,7 +274,7 @@ async function processInbound(event: InboundEvent, deps: ProcessorDeps, report: 
 
   // Accusé de lecture + « en train d'écrire », seulement si le bot répond : un message laissé au gérant
   // (pause, mots-clés uniquement sur son numéro perso) ne doit jamais apparaître « lu » au client.
-  const lu = event.reprise ? event.reprise.messageWamid : event.wamid;
+  const lu = event.lancement ? undefined : event.reprise ? event.reprise.messageWamid : event.wamid;
   if (!echo && lu && result.outgoing.length > 0) await graph.markRead(canal.accountId, lu, true, event.waId).catch(() => undefined);
 
   let sent = 0;
@@ -306,7 +306,9 @@ async function processInbound(event: InboundEvent, deps: ProcessorDeps, report: 
       };
     }
   }
-  await store.saveContact({ ...contact, state: result.contact });
+  // Démo envoyée par PFlow : le client n'a rien écrit, la fenêtre de 24 h reste celle de son dernier vrai message.
+  const etatContact = event.lancement ? sansNouvelleFenetre(result.contact, contact.state.lastInboundAt) : result.contact;
+  await store.saveContact({ ...contact, state: etatContact });
   // Le bot n'a pas répondu : la raison, visible dans la boîte de réception (« Ignoré : pas de mot-clé »…).
   const note = !echo && inbound ? ignoredNote(result, contact.state.pause?.reason) : null;
   if (note && inbound) await store.noteMessage(inbound.id, note).catch((error) => report.errors.push(`Note du message : ${message(error)}`));
@@ -516,6 +518,13 @@ function handoffMotif(source: "bloc" | "ia" | "limite_ia" | "erreur_ia", flows: 
   if (source === "limite_ia") return "Limite de l'assistant atteinte";
   if (source === "erreur_ia") return "Erreur de l'assistant";
   return "Le client demande une personne";
+}
+
+/** L'état du contact avec la fenêtre de 24 h d'avant (démo envoyée par PFlow : le client n'a rien écrit). */
+function sansNouvelleFenetre(state: EngineResult["contact"], lastInboundAt: string | undefined): EngineResult["contact"] {
+  const reste = { ...state };
+  delete reste.lastInboundAt;
+  return lastInboundAt ? { ...reste, lastInboundAt } : reste;
 }
 
 // ---------------------------------------------------------------------------

@@ -44,6 +44,8 @@ type ActionResponse = { ok?: boolean; pause?: InboxConversation["pause"]; messag
 const who = (canal: InboxCanal, conv: InboxConversation) => conv.nom || (canal.plateforme === "instagram" ? `Instagram ${conv.waId.slice(-4)}` : `+${conv.waId}`);
 /** Qui a écrit le dernier message, pour l'extrait de la liste. */
 const prefixe = (d: NonNullable<InboxConversation["dernierMessage"]>) => (d.sens === "entrant" ? "" : d.sens === "echo" || d.auteur === "humain" ? "👩‍🍳 Équipe : " : "🤖 ");
+/** Message après « ▶️ Envoyer la démo » (numéro PFlow). */
+const DEMO_ENVOYEE = "Démo envoyée : le prospect a reçu l'accueil de Mint Bun.";
 
 export default function InboxPage() {
   const { role } = useAuth();
@@ -203,7 +205,7 @@ export default function InboxPage() {
   }, [refresh, loadThread, selected, sync, q]);
 
   /** Reprendre la main / rendre au bot : la pause s'affiche dès la réponse, la liste se recharge ensuite. */
-  async function act(action: { type: "reprendre" | "relancer" }, success: string): Promise<void> {
+  async function act(action: { type: "reprendre" | "relancer" | "envoyer_demo" }, success: string): Promise<void> {
     const contactId = selected;
     if (!contactId) return;
     try {
@@ -293,6 +295,7 @@ export default function InboxPage() {
                 onBack={backToList}
                 onTakeOver={async () => void (await act({ type: "reprendre" }, "Tu as la main : le bot se tait pour ce client."))}
                 onRelease={async () => void (await act({ type: "relancer" }, "Rendu au bot : il répond de nouveau à ce client."))}
+                {...(current.canal.numeroPflow && role === "admin" ? { onEnvoyerDemo: async () => void (await act({ type: "envoyer_demo" }, DEMO_ENVOYEE)) } : {})}
                 onReply={(texte) => repondre(current.conv.contactId, texte)}
                 onRetry={(tempId) => reessayer(current.conv.contactId, tempId)}
               />
@@ -385,6 +388,7 @@ export default function InboxPage() {
                     lignes={lignes}
                     onTakeOver={() => void act({ type: "reprendre" }, "Tu as la main : le bot se tait pour ce client.")}
                     onRelease={() => void act({ type: "relancer" }, "Rendu au bot : il répond de nouveau à ce client.")}
+                    {...(current.canal.numeroPflow && role === "admin" ? { onEnvoyerDemo: () => void act({ type: "envoyer_demo" }, DEMO_ENVOYEE) } : {})}
                     onReply={(texte) => repondre(current.conv.contactId, texte)}
                     onRetry={(tempId) => reessayer(current.conv.contactId, tempId)}
                   />
@@ -403,6 +407,7 @@ function ConversationView({
   lignes,
   onTakeOver,
   onRelease,
+  onEnvoyerDemo,
   onReply,
   onRetry,
 }: {
@@ -410,6 +415,7 @@ function ConversationView({
   lignes: LigneConversation[];
   onTakeOver: () => void;
   onRelease: () => void;
+  onEnvoyerDemo?: () => void;
   onReply: (texte: string) => void;
   onRetry: (tempId: string) => void;
 }) {
@@ -423,7 +429,7 @@ function ConversationView({
   }, [lignes.length]);
   return (
     <div className="space-y-3" data-testid="inbox-thread">
-      <BarreEtat conv={conv} onTakeOver={onTakeOver} onRelease={onRelease} />
+      <BarreEtat conv={conv} onTakeOver={onTakeOver} onRelease={onRelease} {...(onEnvoyerDemo ? { onEnvoyerDemo } : {})} />
       <p className="text-xs text-muted">{conv.fenetreOuverte ? "Fenêtre de 24 h ouverte : tu peux répondre." : "Fenêtre de 24 h fermée : tu pourras répondre quand le client réécrira."}</p>
       <div
         ref={zone}

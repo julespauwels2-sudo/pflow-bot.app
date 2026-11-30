@@ -99,6 +99,8 @@ export interface InboxCanal {
   etat: string;
   /** Numéro de test de Meta (+1 555 …). */
   testMeta: boolean;
+  /** Numéro PFlow (démos) : « ▶️ Envoyer la démo » possible. */
+  numeroPflow?: true;
   conversations: InboxConversation[];
 }
 
@@ -224,6 +226,7 @@ export async function listInbox(store: ChannelStore, workspace: WorkspaceData | 
       ...(canal.numeroAffiche ? { numero: canal.numeroAffiche } : {}),
       etat: canal.etat,
       testMeta: estNumeroTestMeta(canal.numeroAffiche),
+      ...(canal.role === "pflow" ? { numeroPflow: true as const } : {}),
       conversations,
     };
   });
