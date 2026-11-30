@@ -18,6 +18,7 @@ import { nextContactDemo, routePflowMessage, type DemoDirectoryEntry } from "@/d
 import { canAlertQuestion, guide, nextParcours } from "@/demos/parcours";
 import { DEFAULT_BOTS_URL, demoLinks } from "@/demos/demo-auto";
 import { alertDelivered, sendAlert, type AlertConfig, type AlertResult } from "./alerts";
+import { AGENT_REPONSE_SECOURS, appelerAgent, historiqueAgent, type AgentExterne, type AgentsExternes } from "./agent-externe";
 
 /** Raison notée dans le journal pour un message ignoré parce que le canal est en test (page État). */
 export const HORS_LISTE = "canal en test, numéro hors liste";
@@ -59,6 +60,10 @@ export interface ProcessorDeps {
   voiceLimits?: VoiceLimits;
   /** Pont PFlow Order (suivi, annulation : étape C5). Absent : le bloc Commande répond un texte de repli. */
   orderBridge?: OrderBridge;
+  /** Canaux confiés à un agent externe (src/channels/core/agent-externe.ts), par id de canal. */
+  agentsExternes?: AgentsExternes;
+  /** Tests : remplace fetch pour l'appel à l'agent externe. */
+  fetchAgent?: typeof fetch;
 }
 
 export interface ProcessReport {
@@ -152,6 +157,10 @@ async function processInbound(event: InboundEvent, deps: ProcessorDeps, report: 
     statut: "recu",
   });
   if (event.ignored) return skip(`message ${event.type} : pas de réponse`);
+
+  // Canal confié à un agent externe (ex. assistant du QG Cedyan) : ni flux, ni IA de PFlow Bots.
+  const agentExterne = deps.agentsExternes?.[canal.id];
+  if (agentExterne) return repondreParAgent(event, canal, contact, agentExterne, deps, report);
 
   const now = deps.now ? deps.now() : new Date();
   let bot: LoadedBot | null;
@@ -452,6 +461,56 @@ async function demoQuestionAnswer(deps: ProcessorDeps, question: string, report:
  * Sans service configuré : comportement d'avant (« je ne peux lire que les messages écrits » si une question attend).
  * Service configuré mais vocal non transcrit (trop long, plafond, échec) : une réponse claire demande d'écrire.
  */
+/**
+ * Réponse d'un agent externe : le texte (ou la transcription du vocal) et les derniers échanges partent au service,
+ * sa réponse est envoyée telle quelle. Un message écrit par l'équipe depuis l'appli (écho) n'est pas transmis.
+ */
+async function repondreParAgent(
+  event: InboundEvent,
+  canal: Canal,
+  contact: Awaited<ReturnType<ChannelStore["getOrCreateContact"]>>,
+  agent: AgentExterne,
+  deps: ProcessorDeps,
+  report: ProcessReport,
+): Promise<void> {
+  const { store, graph } = deps;
+  if (event.message.kind === "echo") {
+    report.skipped.push({ wamid: event.wamid, reason: "message de l'équipe : pas transmis à l'agent" });
+    await store.finishEvent(event.plateforme, event.wamid);
+    return;
+  }
+  const now = deps.now ? deps.now() : new Date();
+  const m = event.message;
+  const texte = m.kind === "text" ? m.text : m.kind === "button_reply" || m.kind === "list_reply" ? m.title : "";
+  let reponse: string;
+  if (!texte.trim()) {
+    reponse = m.kind === "unsupported" && m.reply ? m.reply : "Je lis les messages écrits et les vocaux. Pour le reste, écris-moi ta demande.";
+  } else {
+    const passes = (await store.listMessages(contact.id, 30).catch(() => [])).filter((x) => x.wamid !== event.wamid);
+    try {
+      reponse = await appelerAgent(agent, { de: event.waId, ...(event.profileName ? { nom: event.profileName } : {}), texte, historique: historiqueAgent(passes) }, deps.fetchAgent);
+    } catch (error) {
+      report.errors.push(`Agent externe : ${message(error)}`);
+      reponse = AGENT_REPONSE_SECOURS;
+    }
+  }
+  if (event.wamid && !event.reprise) await graph.markRead(canal.accountId, event.wamid, true, event.waId).catch(() => undefined);
+  const out = { kind: "text" as const, text: reponse };
+  let sent = 0;
+  try {
+    const wamid = await graph.send(canal.accountId, event.waId, out, sendOptions(canal));
+    await store.addMessage({ canalId: canal.id, contactId: contact.id, sens: "sortant", auteur: "bot", wamid, type: "text", contenu: out, statut: "envoye" });
+    sent = 1;
+  } catch (error) {
+    await store.addMessage({ canalId: canal.id, contactId: contact.id, sens: "sortant", auteur: "bot", type: "text", contenu: out, statut: "echec", erreur: message(error) });
+    report.errors.push(`Envoi à ${event.waId} : ${message(error)}`);
+  }
+  // Fenêtre de 24 h : elle repart du message du contact.
+  await store.saveContact({ ...contact, state: { ...contact.state, lastInboundAt: now.toISOString(), ...(sent ? { lastBotReplyAt: now.toISOString() } : {}) } });
+  report.handled.push({ wamid: event.wamid, outgoing: sent });
+  await store.finishEvent(event.plateforme, event.wamid);
+}
+
 async function transcribeVoice(event: InboundEvent, contactId: string, deps: ProcessorDeps, report: ProcessReport): Promise<InboundEvent> {
   if (!event.media || event.message.kind !== "unsupported" || event.message.mediaType !== "audio") return event;
   const base = (event.contenu && typeof event.contenu === "object" ? event.contenu : {}) as Record<string, unknown>;
