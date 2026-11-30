@@ -214,3 +214,9 @@ h3 {
 .react-flow__node.sim-active > div {
   box-shadow: 0 0 0 4px #ff4fb5, 8px 10px 0 rgb(0 0 0 / 0.28);
 }
+
+/* Dans l'onglet PFlow Bots du CRM (components/dans-crm.tsx) : le CRM a sa barre de raccourcis, on cache celle de l'appli */
+html.dans-crm .entete-app,
+html.dans-crm .barre-onglets-mobile {
+  display: none;
+}

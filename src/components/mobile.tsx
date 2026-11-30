@@ -132,7 +132,7 @@ export function MobileTabBar() {
     <nav
       aria-label="Navigation"
       data-testid="mobile-tabs"
-      className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink/15 bg-fond pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="barre-onglets-mobile fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink/15 bg-fond pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="flex px-2">
         {TABS.filter((tab) => role === "admin" || tab.href === "/inbox").map((tab) => {

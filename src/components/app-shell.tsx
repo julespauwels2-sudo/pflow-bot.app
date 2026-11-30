@@ -14,7 +14,7 @@ export { Logo };
 export function AppShell({ children, breadcrumb, mobile = false }: { children: ReactNode; breadcrumb?: ReactNode; mobile?: boolean }) {
   const page = (
     <div className="min-h-screen">
-      <header className={`sticky top-0 z-20 border-b-2 border-ink/15 bg-fond ${mobile ? "hidden md:block" : ""}`}>
+      <header className={`entete-app sticky top-0 z-20 border-b-2 border-ink/15 bg-fond ${mobile ? "hidden md:block" : ""}`}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
           <Logo />
           <nav className="flex max-w-full items-center gap-1 overflow-x-auto whitespace-nowrap">
