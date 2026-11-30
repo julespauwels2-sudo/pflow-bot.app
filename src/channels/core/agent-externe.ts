@@ -10,10 +10,11 @@
  *   AGENTS_EXTERNES={"<id du canal>":{"url":"https://…","cle":"NOM_DE_LA_VARIABLE_DE_LA_CLE"}}
  * La clé partagée vit dans sa propre variable (jamais dans le JSON). Sans réglage valable : rien ne change.
  *
- * Canal masqué : un canal confié à un agent externe n'est pas un client de PFlow Bots. Il ne figure ni dans le CRM
- * (connexion « client hors CRM », sans resto), ni dans les pages de PFlow Bots (État, boîte de réception, liste des
- * connexions) : le stockage le retire des listes (masquerCanaux). La liste de test du canal ne s'applique pas : le
- * service a sa propre liste de numéros autorisés (pour Cedyan : AGENT_NUMEROS ; les autres reçoivent un message fixe).
+ * Agent WhatsApp hors restauration : un canal confié à un agent externe n'est pas un resto. Il n'est pas dans le CRM
+ * (connexion « client hors CRM », sans resto) et a sa propre case sur la page État (« Agents WhatsApp ») ; il est retiré
+ * des listes des restos (boîte de réception, canaux, relances, diagnostics) par masquerCanaux. La liste de test du canal
+ * ne s'applique pas : le service a sa propre liste de numéros autorisés (pour Cedyan : AGENT_NUMEROS ; les autres
+ * reçoivent un message fixe).
  */
 import type { ChannelStore, StoredMessage } from "./types";
 
@@ -92,8 +93,8 @@ export async function appelerAgent(
 }
 
 /**
- * Le stockage tel que le voient les pages : les canaux masqués sont retirés de listCanaux (État, boîte de réception,
- * diagnostics, relances). La réception des messages passe par canalByAccount et n'est pas touchée.
+ * Le stockage tel que le voient les pages des restos : les canaux des agents sont retirés de listCanaux (boîte de
+ * réception, canaux de la page État, diagnostics, relances). La réception des messages passe par canalByAccount et n'est pas touchée.
  */
 export function masquerCanaux(store: ChannelStore, masques: ReadonlySet<string>): ChannelStore {
   if (masques.size === 0) return store;

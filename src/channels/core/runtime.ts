@@ -78,8 +78,10 @@ export interface ChannelsRuntime {
   workspace(): Promise<WorkspaceData>;
   /** « Connecter votre WhatsApp » (Embedded Signup) : demandes de connexion et jetons chiffrés des clients. */
   connexions: ConnexionStore;
-  /** Canaux masqués (confiés à un agent externe) : absents des pages de PFlow Bots. */
-  canauxMasques: ReadonlySet<string>;
+  /** Agents WhatsApp hors restauration (canaux confiés à un agent externe) : identifiants des canaux. */
+  canauxAgents: ReadonlySet<string>;
+  /** Ces canaux eux-mêmes (le stockage `store` les retire de ses listes : boîte de réception, relances, diagnostics). */
+  listAgents(): Promise<Canal[]>;
   /** Lecture de page_livraison(slug) dans le CRM (option livraison d'un resto) ; absente en mode mémoire. */
   pageLivraison?: (slug: string) => Promise<unknown>;
 }
@@ -200,9 +202,10 @@ async function buildRuntime(): Promise<ChannelsRuntime> {
     pageLivraison = (slug) => db.readFunction!("page_livraison", { p_slug: slug });
   }
 
-  // Canaux confiés à un agent externe : masqués dans toutes les pages (voir masquerCanaux).
-  const canauxMasques: ReadonlySet<string> = new Set(Object.keys(agentsExternes));
-  store = masquerCanaux(store, canauxMasques);
+  // Agents WhatsApp hors restauration : leur propre case sur la page État, absents du reste (voir masquerCanaux).
+  const canauxAgents: ReadonlySet<string> = new Set(Object.keys(agentsExternes));
+  const storeComplet = store;
+  store = masquerCanaux(store, canauxAgents);
 
   // WhatsApp : chaque numéro connecté par l'Embedded Signup envoie avec le jeton de SON client (gardé chiffré) ; les
   // autres (numéros du compte PFlow) avec le jeton général. Cache de 5 min ; une erreur : le jeton général.
@@ -234,7 +237,8 @@ async function buildRuntime(): Promise<ChannelsRuntime> {
   return {
     mode: storeMode(),
     store,
-    canauxMasques,
+    canauxAgents,
+    listAgents: async () => (await storeComplet.listCanaux()).filter((c) => canauxAgents.has(c.id)),
     connexions,
     senders: sendersByPlatform,
     workspace,

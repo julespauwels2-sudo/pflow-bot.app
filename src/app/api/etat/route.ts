@@ -21,6 +21,8 @@ export async function GET(request: Request) {
   const canaux = channelStatuses();
   let evenements: { source: string; cle: string; at: string; erreur?: string }[] = [];
   let comptes: { id: string; plateforme: string; etat: string; numero: string; role: string; resto: string; testNumeros: number }[] = [];
+  /** Agents WhatsApp hors restauration (canaux confiés à un agent externe) : leur propre case. */
+  let agents: { id: string; nom: string; numero: string; etat: string; service: string }[] = [];
   let erreurCanaux: string | undefined;
   /** Les dernières alertes au gérant (transferts) : notification push partie ou non, erreurs, encore ouvertes. */
   let alertes: { at: string; canal: string; source: string; prevenu: boolean; voie: string; push?: string; erreur?: string; ouverte: boolean }[] = [];
@@ -73,6 +75,18 @@ export async function GET(request: Request) {
           ...(t.alerteErreur ? { erreur: maskId(t.alerteErreur) } : {}),
         }));
       push.appareils = (await rt.store.listPushSubscriptions().catch(() => [])).length;
+      const listeAgents = await rt.listAgents();
+      if (listeAgents.length) {
+        const libelles = new Map((await rt.connexions.list(50).catch(() => [])).filter((c) => c.canalId && c.libelle).map((c) => [c.canalId!, c.libelle!]));
+        const hote = (id: string) => {
+          try {
+            return new URL(rt.deps("whatsapp")?.agentsExternes?.[id]?.url ?? "").host;
+          } catch {
+            return "?";
+          }
+        };
+        agents = listeAgents.map((c) => ({ id: c.id, nom: libelles.get(c.id) ?? "Agent", numero: c.numeroAffiche ?? c.accountId, etat: c.etat, service: hote(c.id) }));
+      }
       horsListe = (await rt.store.recentEvents(200))
         .filter((e) => e.key.includes("hors-liste:"))
         .flatMap((e) => {
@@ -91,7 +105,7 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json(
-    { cles: keyStatuses(), canaux, services: servicesStatus(), comptes, evenements, alertes, push, appli, horsListe, jetonsEnDanger, ...(erreurCanaux ? { erreurCanaux } : {}) },
+    { cles: keyStatuses(), canaux, services: servicesStatus(), comptes, agents, evenements, alertes, push, appli, horsListe, jetonsEnDanger, ...(erreurCanaux ? { erreurCanaux } : {}) },
     { headers: { "cache-control": "no-store" } },
   );
 }

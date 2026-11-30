@@ -124,7 +124,7 @@ describe("historique transmis", () => {
   });
 });
 
-describe("canal masqué", () => {
+describe("agents hors des listes des restos", () => {
   const canal = (id: string, accountId: string): Canal => ({
     id, restaurantId: id, plateforme: "whatsapp", accountId, triggerMode: "toujours", coexistence: false,
     echoPauseHours: 12, handoffPauseHours: 24, sessionMinutes: 30, etat: "actif", testNumeros: [],

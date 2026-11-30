@@ -5,6 +5,7 @@
  *   commandes partiraient vers un numéro que les clients ne connaissent pas.
  * - « test » : seulement les numéros de test ; les vraies commandes restent à UChat (retour arrière).
  * - « coupé » : le bot ne répond plus du tout sur ce numéro.
+ * Agents WhatsApp (hors restauration) : même bouton ; en test comme en actif, l'agent applique sa propre liste de numéros.
  */
 import { NextResponse } from "next/server";
 import { getChannelsRuntime } from "@/channels/core/runtime";
@@ -20,8 +21,9 @@ export async function POST(request: Request) {
   if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
   const body = (await request.json().catch(() => ({}))) as { id?: string; etat?: string };
   if (!body.id || !["test", "actif", "coupe"].includes(body.etat ?? "")) return NextResponse.json({ error: "Demande invalide." }, { status: 400 });
-  const { store } = await getChannelsRuntime();
-  const canal = (await store.listCanaux()).find((c) => c.id === body.id);
+  const rt = await getChannelsRuntime();
+  const { store } = rt;
+  const canal = [...(await store.listCanaux()), ...(await rt.listAgents())].find((c) => c.id === body.id);
   if (!canal) return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
   if (body.etat === "actif" && isMetaTestNumber(canal.numeroAffiche)) {
     return NextResponse.json({ error: "Numéro de test Meta : il ne passe jamais en « actif » (les vraies commandes du resto partiraient vers ce numéro)." }, { status: 400 });
