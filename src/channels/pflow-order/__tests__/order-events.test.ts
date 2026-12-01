@@ -173,3 +173,36 @@ describe("signature et corps", () => {
     expect(orderPayloadSchema.safeParse({ ...commande(), evenements: [] }).success).toBe(false);
   });
 });
+
+describe("carte de fidélité (Walty, Croustiz)", () => {
+  const fidelite = (over: Record<string, unknown> = {}): OrderPayload =>
+    ({ type: "option", option: "fidelite", restaurant_id: RESTO, client_tel: TEL, commande_id: "cmd-fid-1", texte: "⭐ +1 tampon sur votre carte de fidélité ! Encore 6 avant votre cadeau.", ...over }) as OrderPayload;
+
+  it("texte de PFlow Order envoyé tel quel (lien d'inscription compris), une seule fois par commande", async () => {
+    const { sent, deps } = await setup(canal("actif"));
+    expect(await handleOrderEvent(fidelite(), deps)).toEqual({ pris: true, envois: { fidelite: { etat: "ok", detail: "carte de fidélité" } } });
+    expect(texts(sent)).toEqual(["⭐ +1 tampon sur votre carte de fidélité ! Encore 6 avant votre cadeau."]);
+    expect(await handleOrderEvent(fidelite(), deps)).toMatchObject({ pris: true, envois: { fidelite: { etat: "ok", detail: "déjà envoyé" } } });
+    expect(sent).toHaveLength(1);
+    const lien = "Pas encore de carte de fidélité ? Créez-la en 30 secondes : https://carte.walty.fr/croustiz Vos prochaines commandes compteront.";
+    await handleOrderEvent(fidelite({ commande_id: "cmd-fid-2", texte: lien }), deps);
+    expect(texts(sent)[1]).toBe(lien);
+  });
+
+  it("fenêtre de 24 h fermée, client inconnu, canal pas actif : rien n'est envoyé", async () => {
+    const ferme = await setup(canal("actif"), 25 * 60);
+    expect(await handleOrderEvent(fidelite(), ferme.deps)).toMatchObject({ pris: true, envois: { fidelite: { etat: "ignore", detail: "fenêtre de 24 h fermée" } } });
+    const inconnu = await setup(canal("actif"), null);
+    expect(await handleOrderEvent(fidelite(), inconnu.deps)).toMatchObject({ pris: true, envois: { fidelite: { etat: "ignore" } } });
+    const test = await setup(canal("test"));
+    expect(await handleOrderEvent(fidelite(), test.deps)).toMatchObject({ pris: false });
+    expect([...ferme.sent, ...inconnu.sent, ...test.sent]).toHaveLength(0);
+  });
+
+  it("corps : texte obligatoire (1 000 caractères au plus)", () => {
+    expect(orderPayloadSchema.safeParse(fidelite()).success).toBe(true);
+    expect(orderPayloadSchema.safeParse(fidelite({ texte: "" })).success).toBe(false);
+    expect(orderPayloadSchema.safeParse(fidelite({ texte: "x".repeat(1001) })).success).toBe(false);
+    expect(orderPayloadSchema.safeParse({ ...fidelite(), option: "autre" }).success).toBe(false);
+  });
+});

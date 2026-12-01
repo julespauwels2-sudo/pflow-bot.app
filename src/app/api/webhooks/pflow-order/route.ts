@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     if (!deps) return NextResponse.json({ pris: false, raison: "WhatsApp non configuré" }, { status: 503 });
     const result = await handleOrderEvent(parsed.data, { store: rt.store, graph: deps.graph, ai: deps.ai, loadBot: (id) => deps.loadBot(id) });
     // Une ligne par appel, sans numéro ni contenu.
-    console.log(`[pflow-order] ${parsed.data.type === "option" ? "relance" : parsed.data.evenements.map((e) => e.pflow_order).join("+")} : ${result.pris ? `pris (${Object.entries(result.envois).map(([k, v]) => `${k}=${v.etat}`).join(", ")})` : `pas pris (${result.raison})`}`);
+    console.log(`[pflow-order] ${parsed.data.type === "option" ? parsed.data.option : parsed.data.evenements.map((e) => e.pflow_order).join("+")} : ${result.pris ? `pris (${Object.entries(result.envois).map(([k, v]) => `${k}=${v.etat}`).join(", ")})` : `pas pris (${result.raison})`}`);
     return NextResponse.json(result);
   } catch (error) {
     // Erreur : pris false, PFlow Order se rabat sur UChat (comme s'il était injoignable).
