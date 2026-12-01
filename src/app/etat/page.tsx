@@ -24,7 +24,7 @@ interface SystemStatus {
   appli?: { configure: boolean; appareils: number | null };
   horsListe?: { at: string; fin: string }[];
   /** Agents WhatsApp hors restauration (ex. assistant du QG Cedyan) : leur propre case. */
-  agents?: { id: string; nom: string; numero: string; etat: string; service: string }[];
+  agents?: { id: string; nom: string; numero: string; etat: string; service: string; autorises: string[] }[];
   jetonsEnDanger?: { resto: string; joursRestants: number | null; erreur?: string }[];
   erreurCanaux?: string;
 }
@@ -870,6 +870,25 @@ const ETATS_AGENT: Record<string, { label: string; bouton: string; confirm: stri
 function AgentsCard({ agents }: { agents: NonNullable<SystemStatus["agents"]> }) {
   const [list, setList] = useState(agents);
   const [error, setError] = useState("");
+  const [saisie, setSaisie] = useState<Record<string, string>>({});
+  async function enregistrerNumeros(id: string) {
+    if (!window.confirm("Remplacer la liste des numéros autorisés de cet agent ?\n\nSeuls ces numéros pourront lui parler. Les autres (clients) sont laissés à l'équipe dans l'appli WhatsApp Business.")) return;
+    setError("");
+    try {
+      const token = await accessToken();
+      const response = await fetch("/api/etat/agent-numeros", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ id, numeros: saisie[id] ?? "" }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { error?: string; numeros?: string[] };
+      if (!response.ok) throw new Error(body.error ?? `Erreur ${response.status}`);
+      setList((l) => l.map((c) => (c.id === id ? { ...c, autorises: body.numeros ?? [] } : c)));
+      setSaisie((s) => ({ ...s, [id]: "" }));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
   async function change(id: string, etat: "test" | "coupe") {
     if (!window.confirm(ETATS_AGENT[etat].confirm)) return;
     setError("");
@@ -902,6 +921,21 @@ function AgentsCard({ agents }: { agents: NonNullable<SystemStatus["agents"]> })
                 {c.etat === "coupe" ? ETATS_AGENT.test.bouton : ETATS_AGENT.coupe.bouton}
               </Button>
             </span>
+            <div className="flex w-full flex-wrap items-center gap-2 text-xs">
+              <span className="text-muted">
+                Numéros autorisés : {c.autorises.length ? c.autorises.join(", ") : "aucun (l'agent ne répond à personne)"}
+              </span>
+              <Input
+                className="min-w-0 flex-1"
+                placeholder="0690…, 0690… (remplace la liste)"
+                value={saisie[c.id] ?? ""}
+                onChange={(e) => setSaisie((s) => ({ ...s, [c.id]: e.target.value }))}
+                data-testid="agent-numeros"
+              />
+              <Button variant="secondary" onClick={() => void enregistrerNumeros(c.id)} disabled={!(saisie[c.id] ?? "").trim()}>
+                Enregistrer
+              </Button>
+            </div>
           </li>
         ))}
       </ul>
@@ -911,7 +945,7 @@ function AgentsCard({ agents }: { agents: NonNullable<SystemStatus["agents"]> })
         </div>
       )}
       <p className="mt-2 text-xs text-muted">
-        Ni flux ni IA de PFlow Bots : chaque message part au service de l&apos;agent, qui a sa propre liste de numéros autorisés. Pas dans le CRM, pas dans la boîte de réception. Réglage : AGENTS_EXTERNES (docs/etape-c/agent-externe-cedyan.md).
+        Ni flux ni IA de PFlow Bots : les messages des numéros autorisés partent au service de l&apos;agent. Les autres (clients du numéro en coexistence) sont ignorés, sans rien enregistrer : l&apos;équipe leur répond dans l&apos;appli WhatsApp Business. Pas dans le CRM, pas dans la boîte de réception. Réglage : AGENTS_EXTERNES (docs/etape-c/agent-externe-cedyan.md).
       </p>
     </Card>
   );

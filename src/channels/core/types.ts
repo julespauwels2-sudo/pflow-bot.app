@@ -179,6 +179,8 @@ export interface ChannelStore {
   listCanaux(): Promise<Canal[]>;
   /** Change l'état d'un canal (page État : bascule et retour arrière). */
   setCanalEtat(canalId: string, etat: Canal["etat"]): Promise<void>;
+  /** Remplace la liste des numéros autorisés d'un canal (agents WhatsApp : page État). */
+  setTestNumeros?(canalId: string, numeros: string[]): Promise<void>;
   /**
    * Embedded Signup : crée le canal WhatsApp d'un resto (toujours en « test »), ou renvoie celui qui existe déjà pour ce
    * numéro (aucun doublon, aucun canal existant modifié).
