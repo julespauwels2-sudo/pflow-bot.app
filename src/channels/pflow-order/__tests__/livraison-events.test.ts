@@ -41,7 +41,7 @@ async function setup(canaux: Canal[], lastInboundMinutesAgo: number | null = nul
     },
     async markRead() {},
   };
-  return { store, sent, deps: { store, graph, now: () => NOW } };
+  return { store, sent, deps: { store, graph, now: () => NOW, modeles: true } };
 }
 
 const corps = (over: Partial<LivraisonPayload> = {}): LivraisonPayload =>
@@ -79,7 +79,28 @@ describe("PFlow Order → PFlow Bots : messages de suivi de livraison", () => {
     expect(msg).toMatchObject({ sens: "sortant", auteur: "bot", wamid: "wamid.1", type: "link", statut: "envoye" });
   });
 
-  it("fenêtre FERMÉE (commande sur le mini-site) : le modèle, nom logique du CRM traduit vers sa version _v2", async () => {
+  it("décision du 01/12 : fenêtre FERMÉE et modèles éteints (défaut) → rien n'est envoyé, raison fenetre_fermee", async () => {
+    const { sent, deps } = await setup([canal("actif")], null);
+    expect(await handleLivraisonEvent(corps(), { ...deps, modeles: undefined })).toEqual({ pris: false, raison: "fenetre_fermee" });
+    const vieux = await setup([canal("actif")], 25 * 60);
+    expect(await handleLivraisonEvent(corps(), { ...vieux.deps, modeles: false })).toEqual({ pris: false, raison: "fenetre_fermee" });
+    expect(sent).toHaveLength(0);
+    expect(vieux.sent).toHaveLength(0);
+  });
+
+  it("décision du 01/12 : Meta dit « fenêtre fermée » (131047) au message libre → pas de modèle", async () => {
+    const { sent, deps } = await setup([canal("actif")], 10, { libre: new GraphError("Re-engagement message", 400, 131047) });
+    expect(await handleLivraisonEvent(corps(), { ...deps, modeles: false })).toEqual({ pris: false, raison: "fenetre_fermee" });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("fenêtre ouverte, modèles éteints : le message libre part quand même", async () => {
+    const { sent, deps } = await setup([canal("actif")], 10);
+    expect(await handleLivraisonEvent(corps(), { ...deps, modeles: false })).toMatchObject({ pris: true, via: "libre" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("fenêtre FERMÉE (commande sur le mini-site) : (LIVRAISON_MODELES=oui) le modèle, nom logique du CRM traduit vers sa version _v2", async () => {
     const { sent, store, deps } = await setup([canal("actif")], null);
     const r = await handleLivraisonEvent(corps({ modele: { nom: "pflow_livraison_livreur_arrive", langue: "fr", variables: ["Bokit An Nou", "1042"], bouton_url_suffixe: JETON } }), deps);
     expect(r).toEqual({ pris: true, etat: "envoye", via: "modele", message_id: "wamid.1" });
