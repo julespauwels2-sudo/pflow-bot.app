@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { DELAY_MAX_SECONDS, ORDER_EVENTS, ORDER_EVENT_TYPES, TEXTS, WEEKDAY_LABELS, smartDelayMs, type ChoiceOption, type ConditionRule, type FlowNode, type IsoWeekday } from "@/engine";
+import { DELAY_MAX_SECONDS, ORDER_EVENTS, ORDER_EVENT_TYPES, TEXTS, WEEKDAY_LABELS, smartDelayMs, type ChoiceOption, type ConditionRule, type FlowNode, type IsoWeekday, type OrderAction } from "@/engine";
 import { BLOCKS, shortId } from "@/editor/catalog";
 import {
   addBubble,
@@ -711,10 +711,11 @@ function Fields({ node, set }: { node: FlowNode; set: (patch: Record<string, unk
           label="Action dans PFlow Order"
           hint="Le bot interroge PFlow Order et envoie sa réponse au client, puis le flux continue. Pour l'annulation, mettez toujours une confirmation (boutons Oui / Non) avant ce bloc."
         >
-          <select className={inputCls} value={node.data.action} onChange={(e) => set({ action: e.target.value as "suivi" | "annulable" | "annulation" }, "action")}>
+          <select className={inputCls} value={node.data.action} onChange={(e) => set({ action: e.target.value as OrderAction }, "action")}>
             <option value="suivi">Suivi : où en est sa dernière commande</option>
             <option value="annulable">Vérifier qu&apos;une commande peut être annulée (sorties Oui / Non)</option>
             <option value="annulation">Annulation de sa dernière commande (remboursée si payée)</option>
+            <option value="fidelite">Carte de fidélité : ses tampons (option Carte de fidélité)</option>
           </select>
         </Row>
       );

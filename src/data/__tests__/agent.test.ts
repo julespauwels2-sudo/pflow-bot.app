@@ -14,7 +14,7 @@ function setup() {
 }
 
 describe("agent IA du modèle maître", () => {
-  it("le modèle maître est créé avec la consigne PFlow et les 5 fonctions reliées à leurs flux", async () => {
+  it("le modèle maître est créé avec la consigne PFlow et les 6 fonctions reliées à leurs flux", async () => {
     const repos = setup();
     const template = await createMasterTemplate(repos);
     const flows = await repos.flows.listByOwner(template.id);
@@ -26,6 +26,7 @@ describe("agent IA du modèle maître", () => {
       ["parler_equipe", "IA - Parler équipe", "silence"],
       ["suivre_commande", "IA - Suivre commande", "silence"],
       ["annuler_commande", "IA - Annuler commande", "silence"],
+      ["voir_carte_fidelite", "IA - Carte de fidélité", "silence"],
     ]);
     expect(checkAgent(template.agent!, flows)).toEqual([]);
   });

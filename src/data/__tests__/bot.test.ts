@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CHANNEL_SETTINGS, findTrigger, runEngine, type Flow, type FlowNode } from "@/engine";
 import { createLocalRepositories } from "../local/repositories";
 import { createMemoryStore } from "../local/store";
+import { agentConfigFor } from "../agent";
 import { botChecklist, clientTab, resolveBot, type BotInput } from "../resolve";
 import { createMasterTemplate } from "../template-seed";
 import type { FlowGraph } from "../types";
@@ -175,6 +176,44 @@ describe("bot lié au modèle", () => {
     expect((await run()).outgoing[0]).toMatchObject({ kind: "link", buttonLabel: "🛒 Reprendre" });
   });
 
+  it("option payante « Carte de fidélité » : sans elle, ni flux ni fonction voir_carte_fidelite ; avec, PFlow Order répond", async () => {
+    const { repos, template, client, load } = await setup();
+    await repos.bots.link(client.id, template.id);
+    const agentOf = async () => agentConfigFor((await repos.templates.list())[0], resolveBot(await load()).flows);
+    const entry = resolveBot(await load()).entries.find((e) => e.name === "IA - Carte de fidélité")!;
+    expect(entry).toMatchObject({ active: false, inactiveReason: "Option « Carte de fidélité » non activée" });
+    expect((await agentOf())?.functions.map((f) => f.name)).not.toContain("voir_carte_fidelite");
+    // Les autres fonctions restent là.
+    expect((await agentOf())?.functions.map((f) => f.name)).toContain("suivre_commande");
+
+    await repos.clients.update(client.id, { options: { fidelite: true } });
+    const agent = await agentOf();
+    expect(agent?.functions.map((f) => f.name)).toContain("voir_carte_fidelite");
+    const asked: unknown[] = [];
+    const r = await runEngine(
+      {
+        now: NOW,
+        client: { id: "c", nomResto: "Croustiz", orderSlug: "croustiz", timezone: "America/Guadeloupe" },
+        channel: { id: "ch", clientId: "c", triggerMode: "toujours", ...DEFAULT_CHANNEL_SETTINGS },
+        flows: resolveBot(await load()).flows,
+        agent,
+        infoSheet: { horaires: [] },
+        contact: { id: "590690112233", pause: null, aiUsage: { day: "", calls: 0 }, lastInboundAt: NOW.toISOString() },
+        session: null,
+        message: { kind: "text", text: "j'ai combien de tampons ?" },
+      },
+      {
+        ai: async () => ({ decision: { action: "fonction", fonction: "voir_carte_fidelite", texte: "" }, usage: { inputTokens: 1, outputTokens: 1 } }),
+        orderBridge: async (req) => {
+          asked.push(req);
+          return { ok: true, texte: "⭐ Vous avez 3 tampons sur 8", code: "CARTE" };
+        },
+      },
+    );
+    expect(asked).toEqual([{ action: "fidelite", slug: "croustiz", tel: "590690112233" }]);
+    expect(r.outgoing).toEqual([{ kind: "text", text: "⭐ Vous avez 3 tampons sur 8" }]);
+  });
+
   it("détacher : tout est copié chez le client, les « Aller à un flux » visent les copies, le lien est coupé", async () => {
     const { repos, template, client, load, templateFlow } = await setup();
     await repos.bots.link(client.id, template.id);
@@ -185,7 +224,7 @@ describe("bot lié au modèle", () => {
     const after = await load();
     expect(after.client.template).toBeUndefined();
     const own = after.clientFlows;
-    expect(own).toHaveLength(17);
+    expect(own).toHaveLength(18);
     expect(own.every((f) => !f.overridesTemplateFlowId && f.version === 1)).toBe(true);
     const ownIds = new Set(own.map((f) => f.id));
     for (const f of own) {
@@ -201,7 +240,7 @@ describe("bot lié au modèle", () => {
     const { flows } = resolveBot(after);
     expect((await say(flows, "salut")).outgoing[0]).toMatchObject({ kind: "link" });
     // Le modèle n'a pas bougé.
-    expect(await repos.flows.listByOwner(template.id)).toHaveLength(17);
+    expect(await repos.flows.listByOwner(template.id)).toHaveLength(18);
   });
 });
 

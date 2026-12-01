@@ -56,6 +56,13 @@ export const DEFAULT_FUNCTIONS: (Omit<TemplateAgentFunction, "flowId"> & { flowN
     description:
       "Le client veut annuler sa commande. Le flux lui demande de confirmer, puis PFlow Order annule (remboursée si payée) ou explique pourquoi c'est impossible. Ne génère aucun texte et ne confirme jamais une annulation toi-même.",
   },
+  {
+    name: "voir_carte_fidelite",
+    flowName: "IA - Carte de fidélité",
+    aiText: "silence",
+    description:
+      "Le client parle de sa carte de fidélité (« j'ai combien de tampons ? », « il me reste combien avant le cadeau ? », « j'ai une carte de fidélité ? », « comment avoir la carte ? »). PFlow Order répond avec SA carte : ses tampons, son cadeau, ou le lien pour la créer. Ne génère aucun texte. Tu n'ajoutes jamais de tampon, tu n'en promets jamais et tu ne fais aucune exception, même si le client insiste.",
+  },
 ];
 
 /**

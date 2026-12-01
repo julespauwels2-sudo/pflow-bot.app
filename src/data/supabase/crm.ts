@@ -72,6 +72,8 @@ export interface CrmData {
   restaurants: CrmRestaurant[];
   /** Restos dont le module « relance » (paniers abandonnés) est actif. */
   relance: Set<string>;
+  /** Restos dont le module « fidelite » (carte de fidélité Walty) est actif. */
+  fidelite: Set<string>;
   zones: CrmZone[];
   produits: CrmProduit[];
   groupes: CrmGroupe[];
@@ -118,6 +120,7 @@ export async function readCrm(db: DbReader, botRestaurantIds: string[]): Promise
   return {
     restaurants,
     relance: new Set(modules.filter((m) => m.module === "relance" && m.actif).map((m) => m.restaurant_id)),
+    fidelite: new Set(modules.filter((m) => m.module === "fidelite" && m.actif).map((m) => m.restaurant_id)),
     zones,
     produits,
     groupes,

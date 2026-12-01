@@ -554,14 +554,15 @@ export interface EngineInput {
 /**
  * Bloc Commande : « suivi » (état de la dernière commande), « annulable » (vérifie qu'il y a une commande
  * qui peut encore être annulée : sortie « oui » vers la confirmation, sinon le client reçoit la raison et
- * le flux suit la sortie « non »), « annulation » (annule, après confirmation).
+ * le flux suit la sortie « non »), « annulation » (annule, après confirmation), « fidelite » (les tampons de sa
+ * carte de fidélité Walty, lus par PFlow Order : réservé à l'option « Carte de fidélité »).
  */
-export type OrderAction = "suivi" | "annulable" | "annulation";
+export type OrderAction = "suivi" | "annulable" | "annulation" | "fidelite";
 
 /** Pont vers PFlow Order (suivi, annulation) : la réponse est le texte à envoyer au client. */
 export interface OrderBridgeRequest {
   /** suivi_web : relier une commande de la page à ce numéro WhatsApp (puis PFlow Order envoie les événements). */
-  action: "suivi" | "annulation" | "suivi_web";
+  action: "suivi" | "annulation" | "suivi_web" | "fidelite";
   /** Slug du resto dans PFlow Order. */
   slug: string;
   /** Numéro WhatsApp du client (identifiant du contact). */
