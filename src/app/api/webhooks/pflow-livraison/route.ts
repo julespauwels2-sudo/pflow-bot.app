@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     const rt = await getChannelsRuntime();
     const deps = rt.deps("whatsapp");
     if (!deps) return NextResponse.json({ pris: false, raison: "non_configure" }, { status: 503 });
-    const result = await handleLivraisonEvent(parsed.data, { store: rt.store, graph: deps.graph });
+    const result = await handleLivraisonEvent(parsed.data, { store: rt.store, graph: deps.graph, modeles: process.env.LIVRAISON_MODELES === "oui" });
     // Une ligne par appel, sans numéro ni contenu (le texte n'est jamais journalisé).
     console.log(`[pflow-livraison] ${parsed.data.evenement} (${parsed.data.slug ?? parsed.data.restaurant_id}) : ${result.pris ? `envoyé (${result.via})` : `pas pris (${result.raison})`}`);
     return NextResponse.json(result);

@@ -5,8 +5,10 @@
  * - Toujours depuis le numéro WhatsApp du RESTO (canal « actif » de ce resto), JAMAIS depuis le numéro PFlow : sans canal
  *   actif, rien ne part (pas_de_canal), PFlow Order réessaie puis alerte Jules.
  * - Fenêtre de 24 h ouverte (le client a écrit au numéro du resto il y a moins de 24 h) : message libre avec le bouton lien
- *   « Suivre ma livraison ». Fermée : le modèle approuvé par Meta (nom logique du CRM traduit vers sa version _v2).
- *   Si Meta répond que la fenêtre est fermée (131047) alors qu'on la croyait ouverte : le modèle, dans le même appel.
+ *   « Suivre ma livraison ». Fermée : RIEN n'est envoyé (raison « fenetre_fermee », PFlow Order ne réessaie pas).
+ *   Décision de Jules du 01/12 : jamais de modèle payant pour le suivi ; le client ouvre la fenêtre lui-même avec le
+ *   bouton « Recevoir le suivi sur WhatsApp » de la page de confirmation. Les modèles restent possibles seulement si
+ *   LIVRAISON_MODELES=oui (variable d'environnement), éteint par défaut.
  * - Idempotence : la clé est notée AVANT l'appel à Meta. Un renvoi d'un message déjà parti reçoit la même réponse, sans
  *   nouvel envoi. Un envoi qui a échoué peut être refait par l'essai suivant de PFlow Order (même clé).
  * - Le texte et les variables ne sont jamais gardés dans le journal des événements (seulement dans l'historique de la
@@ -60,6 +62,8 @@ export interface LivraisonDeps {
   store: ChannelStore;
   graph: ChannelSender;
   now?(): Date;
+  /** Modèles payants quand la fenêtre est fermée. Faux par défaut (décision de Jules du 01/12). */
+  modeles?: boolean;
 }
 
 /** Le canal WhatsApp ACTIF du resto (rôle « resto ») ; jamais le numéro PFlow, jamais un canal en test ou coupé. */
@@ -148,8 +152,10 @@ export async function handleLivraisonEvent(payload: LivraisonPayload, deps: Livr
       return fin({ pris: true, etat: "envoye", via: "libre", message_id: wamid ?? null });
     } catch (error) {
       if (!fenetreFermee(error)) return fin(refus(error, false));
-      // Meta dit que la fenêtre est fermée : le modèle.
+      // Meta dit que la fenêtre est fermée.
     }
   }
+  // Fenêtre fermée : jamais de modèle payant, sauf si Jules les rallume (LIVRAISON_MODELES=oui).
+  if (!deps.modeles) return fin({ pris: false, raison: "fenetre_fermee" });
   return fin(await envoyerModele());
 }
