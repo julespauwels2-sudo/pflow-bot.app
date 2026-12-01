@@ -12,7 +12,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { runEngine, type AiPort, type OrderEvent } from "@/engine";
+import { canSendFreeform, runEngine, type AiPort, type OrderEvent } from "@/engine";
 import type { LoadedBot } from "../core/bot-loader";
 import { maskId } from "../core/privacy";
 import { sendOptions } from "../core/send-options";
@@ -60,7 +60,22 @@ const relanceSchema = z.object({
   simulation: z.boolean().optional(),
 });
 
-export const orderPayloadSchema = z.discriminatedUnion("type", [commandeSchema, relanceSchema]);
+/**
+ * Carte de fidélité (Walty, 30/11 Croustiz) : PFlow Order a donné le tampon et envoie le texte à dire au client
+ * (« +1 tampon… », lien d'inscription…). Message libre : seulement si la fenêtre de 24 h est ouverte.
+ */
+const fideliteSchema = z.object({
+  type: z.literal("option"),
+  option: z.literal("fidelite"),
+  restaurant_id: z.string().uuid(),
+  slug: text(200).optional(),
+  client_tel: z.string().regex(/^\d{6,20}$/),
+  commande_id: text(100).optional(),
+  texte: z.string().trim().min(1).max(1000),
+  simulation: z.boolean().optional(),
+});
+
+export const orderPayloadSchema = z.union([commandeSchema, relanceSchema, fideliteSchema]);
 export type OrderPayload = z.infer<typeof orderPayloadSchema>;
 
 export interface OrderEnvoi {
@@ -108,7 +123,7 @@ export async function orderCanal(payload: OrderPayload, store: ChannelStore): Pr
 
 /** Événements à jouer (PFlow Order → flux), sans doublon : « commande » + « paiement » = un seul message. */
 function plan(payload: OrderPayload): { cles: string[]; event?: OrderEvent; data: Record<string, string> }[] {
-  if (payload.type === "option") {
+  if (payload.type === "option" && payload.option === "relance") {
     return [
       {
         cles: ["relance"],
@@ -122,6 +137,7 @@ function plan(payload: OrderPayload): { cles: string[]; event?: OrderEvent; data
       },
     ];
   }
+  if (payload.type !== "commande") return [];
   const data: Record<string, string> = { ...(payload.variables ?? {}) };
   const steps: { cles: string[]; event?: OrderEvent; data: Record<string, string> }[] = [];
   for (const e of payload.evenements) {
@@ -137,6 +153,7 @@ export async function handleOrderEvent(payload: OrderPayload, deps: OrderDeps): 
   const found = await orderCanal(payload, deps.store);
   if ("raison" in found) return { pris: false, raison: found.raison };
   const { canal } = found;
+  if (payload.type === "option" && payload.option === "fidelite") return handleFidelite(payload, canal, deps);
   const envois: Record<string, OrderEnvoi> = {};
   const note = (cles: string[], envoi: OrderEnvoi) => cles.forEach((k) => (envois[k] = envoi));
   const steps = plan(payload);
@@ -223,4 +240,30 @@ export async function handleOrderEvent(payload: OrderPayload, deps: OrderDeps): 
     if (key) await deps.store.finishEvent("pflow_order", key, errors.length ? maskId(errors[0]) : undefined);
   }
   return { pris: true, envois };
+}
+
+/**
+ * Carte de fidélité : un texte libre de PFlow Order, envoyé tel quel (pas de flux, pas d'IA). Client inconnu ou
+ * fenêtre de 24 h fermée : rien n'est envoyé (« ignore »). Une même commande n'est annoncée qu'une fois.
+ */
+async function handleFidelite(payload: Extract<OrderPayload, { option: "fidelite" }>, canal: Canal, deps: OrderDeps): Promise<OrderResponse> {
+  const note = (etat: OrderEnvoi["etat"], detail: string): OrderResponse => ({ pris: true, envois: { fidelite: { etat, detail } } });
+  const contact = (await deps.store.listContacts(canal.id)).find((c) => c.waId === payload.client_tel);
+  if (!contact) return note("ignore", "le client n'a jamais écrit au bot (fenêtre de 24 h fermée)");
+  const current = (await deps.store.getContact(contact.id)) ?? contact;
+  if (!canSendFreeform(current.state, deps.now ? deps.now() : new Date())) return note("ignore", "fenêtre de 24 h fermée");
+  const key = payload.commande_id && !payload.simulation ? `${payload.commande_id}:fidelite` : null;
+  if (key && !(await deps.store.claimEvent("pflow_order", key, { ...payload, client_tel: maskId(payload.client_tel) }))) return note("ok", "déjà envoyé");
+  const out = { kind: "text" as const, text: payload.texte };
+  try {
+    const wamid = await deps.graph.send(canal.accountId, payload.client_tel, out, sendOptions(canal));
+    await deps.store.addMessage({ canalId: canal.id, contactId: contact.id, sens: "sortant", auteur: "bot", wamid, type: out.kind, contenu: out, statut: "envoye" });
+    if (key) await deps.store.finishEvent("pflow_order", key);
+    return note("ok", "carte de fidélité");
+  } catch (error) {
+    const msg = maskId(error instanceof Error ? error.message : String(error)).slice(0, 160);
+    await deps.store.addMessage({ canalId: canal.id, contactId: contact.id, sens: "sortant", auteur: "bot", type: out.kind, contenu: out, statut: "echec", erreur: msg });
+    if (key) await deps.store.finishEvent("pflow_order", key, msg);
+    return note("echec", msg);
+  }
 }
