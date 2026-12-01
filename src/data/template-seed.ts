@@ -121,6 +121,12 @@ const suivreCommande: FlowGraph = {
   edges: [{ id: "e1", source: "t", target: "c" }],
 };
 
+/** Carte de fidélité (option) : PFlow Order lit la carte Walty du client et répond (tampons, cadeau, ou lien d'inscription). */
+const carteFidelite: FlowGraph = {
+  nodes: [trigger([]), { id: "c", type: "commande", position: at(340, 60), data: { action: "fidelite" } }],
+  edges: [{ id: "e1", source: "t", target: "c" }],
+};
+
 /**
  * C5 : d'abord vérifier qu'une commande peut être annulée (sinon la raison part tout de suite), puis
  * jamais d'annulation sans confirmation du client (boutons Oui / Non).
@@ -381,6 +387,7 @@ export const SEED_FLOWS: SeedFlow[] = [
   { name: "IA - Parler équipe", description: "Le client veut parler à une personne : transfert humain", folder: "Fonctions IA", graph: parlerEquipe },
   { name: "IA - Suivre commande", description: "Où en est la commande du client (réponse de PFlow Order)", folder: "Fonctions IA", graph: suivreCommande },
   { name: "IA - Annuler commande", description: "Annulation de la dernière commande, après confirmation (PFlow Order)", folder: "Fonctions IA", graph: annulerCommande },
+  { name: "IA - Carte de fidélité", description: "Les tampons de la carte de fidélité du client (option Carte de fidélité)", folder: "Fonctions IA", graph: carteFidelite },
   { name: "IA - Recommandation", description: "Conseille des produits de la carte selon l'envie du client", folder: "Fonctions IA", graph: recommandation },
   { name: "Commande - Paiement validé", description: "Confirmation de commande (payée en ligne ou à régler)", folder: "Commande", graph: paiementValide, gotos: { g_prep: "Statut - En préparation", g_prete: "Statut - Prête" } },
   { name: "Statut - En préparation", description: "La commande passe en préparation", folder: "Commande", graph: enPreparation },

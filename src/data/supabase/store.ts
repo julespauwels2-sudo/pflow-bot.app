@@ -217,7 +217,7 @@ export function createSupabaseStore(db: Db, options: { newId?: () => string; now
         // Pas de modèle mais une date de lien : convention pour « bot désactivé » (sans nouvelle colonne).
         ...(bc && !bc.modele_id && bc.lie_le ? { botDisabledAt: toIso(bc.lie_le)! } : {}),
         ...(bc ? { hasBotRecord: true } : {}),
-        options: { panier_abandonne: crm.relance.has(r.id) },
+        options: { panier_abandonne: crm.relance.has(r.id), fidelite: crm.fidelite.has(r.id) },
         crmStatut: r.statut,
         ...(crm.demoCodes.get(r.id) ? { demoCode: crm.demoCodes.get(r.id) } : {}),
         createdAt: toIso(bc?.cree_le) ?? toIso(r.created_at)!,

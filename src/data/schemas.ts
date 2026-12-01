@@ -89,7 +89,7 @@ export const flowNodeSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({ ...nodeBase, type: z.literal("handoff"), data: z.object({ text: z.string().optional() }) }),
-  z.object({ ...nodeBase, type: z.literal("commande"), data: z.object({ action: z.enum(["suivi", "annulable", "annulation"]) }) }),
+  z.object({ ...nodeBase, type: z.literal("commande"), data: z.object({ action: z.enum(["suivi", "annulable", "annulation", "fidelite"]) }) }),
   z.object({ ...nodeBase, type: z.literal("goto_flow"), data: z.object({ flowId: z.string() }) }),
   z.object({ ...nodeBase, type: z.literal("end"), data: z.object({ text: z.string().optional() }) }),
   z.object({
@@ -176,7 +176,7 @@ export const clientSchema = z.object({
   /** Anciennes sauvegardes sans ce champ : mode le plus prudent. */
   triggerMode: z.enum(["mots_cles_uniquement", "toujours"]).default("mots_cles_uniquement"),
   template: z.object({ templateId: id, linkedAt: z.string() }).optional(),
-  options: z.object({ panier_abandonne: z.boolean().optional() }).optional(),
+  options: z.object({ panier_abandonne: z.boolean().optional(), fidelite: z.boolean().optional() }).optional(),
   crmStatut: z.string().optional(),
   hasBotRecord: z.boolean().optional(),
   botDisabledAt: z.string().optional(),

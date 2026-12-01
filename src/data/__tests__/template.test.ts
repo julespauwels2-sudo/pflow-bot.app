@@ -14,7 +14,7 @@ function setup() {
 }
 
 describe("modèle maître", () => {
-  it("crée la trame : 3 dossiers dans l'ordre, 17 flux publiés", async () => {
+  it("crée la trame : 3 dossiers dans l'ordre, 18 flux publiés", async () => {
     const repos = setup();
     const template = await createMasterTemplate(repos);
     expect(template.name).toBe(MASTER_TEMPLATE_NAME);
@@ -26,6 +26,7 @@ describe("modèle maître", () => {
     expect(byFolder("Principales PFlow Order")).toEqual(["Accueil", "CTA - Commander", "Infos pratiques"]);
     expect(byFolder("Fonctions IA")).toEqual([
       "IA - Annuler commande",
+      "IA - Carte de fidélité",
       "IA - Lancer commande",
       "IA - Parler équipe",
       "IA - Proposer commande",
@@ -42,7 +43,7 @@ describe("modèle maître", () => {
       "Statut - Prête",
       "Statut - Remboursée",
     ]);
-    expect(flows).toHaveLength(17);
+    expect(flows).toHaveLength(18);
     expect(flows.every((f) => f.ownerKind === "template" && f.version === 1)).toBe(true);
   });
 

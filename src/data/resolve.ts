@@ -6,7 +6,7 @@
 import { findTrigger, infoSheetVariables, type Flow, type InfoSheet } from "@/engine";
 import { lintFlow, nodeTexts } from "@/editor/lint";
 import { usedVariables } from "@/editor/variables";
-import { BOT_OPTIONS, optionForEvent } from "./options";
+import { BOT_OPTIONS, optionForFlow } from "./options";
 import { toEngineFlow, type BotClient, type BotFolder, type StoredFlow } from "./types";
 
 export type FlowOrigin = "modele" | "personnalise" | "client";
@@ -100,7 +100,7 @@ export function resolveBot(input: BotInput): { entries: ResolvedFlow[]; flows: F
       e.inactiveReason = "Jamais publié";
       continue;
     }
-    const option = optionForEvent(findTrigger(e.engineFlow)?.data.event);
+    const option = optionForFlow(e.engineFlow);
     if (option && !client.options?.[option]) {
       e.active = false;
       e.inactiveReason = `Option « ${BOT_OPTIONS[option].label} » non activée`;
