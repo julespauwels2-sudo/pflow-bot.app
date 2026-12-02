@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { OutgoingMessage } from "@/engine";
-import { agentsExternesFromEnv, historiqueAgent, masquerCanaux, AGENT_REPONSE_SECOURS } from "../agent-externe";
+import { agentsExternesFromEnv, historiqueAgent, masquerCanaux, normaliserNumeros, AGENT_REPONSE_SECOURS } from "../agent-externe";
 import { createMemoryChannelStore } from "../memory-store";
 import { processEvents } from "../processor";
 import type { Canal, InboundEvent, StoredMessage } from "../types";
@@ -62,12 +62,29 @@ describe("agent externe", () => {
     expect(s.botCharge()).toBe(0);
   });
 
-  it("canal en test : un numéro hors liste va quand même à l'agent, qui applique sa propre liste", async () => {
-    const s = setup({ reponse: () => new Response(JSON.stringify({ reponse: "Bonjour, ici Cedyan Energy." }), { status: 200 }) });
-    await s.envoyer(INCONNU, { kind: "text", text: "Bonjour" });
-    expect(s.appels.map((a) => a.corps.de)).toEqual([INCONNU]);
-    expect(s.sent.map((x) => x.m)).toEqual([{ kind: "text", text: "Bonjour, ici Cedyan Energy." }]);
-    expect(s.botCharge()).toBe(0);
+  it("numéro non autorisé (client du numéro en coexistence) : ni agent, ni réponse, rien enregistré", async () => {
+    for (const etat of ["test", "actif"] as const) {
+      const s = setup({ etat });
+      const r = await s.envoyer(INCONNU, { kind: "text", text: "Bonjour, vous avez des panneaux ?" });
+      expect(s.appels).toHaveLength(0);
+      expect(s.sent).toHaveLength(0);
+      expect(r.skipped[0]?.reason).toMatch(/non autorisé/);
+      expect(await s.store.canalByAccount("whatsapp", "2000000001").then((c) => s.store.listContacts(c!.id))).toEqual([]);
+    }
+  });
+
+  it("canal actif : un numéro autorisé parle toujours à l'agent", async () => {
+    const s = setup({ etat: "actif" });
+    await s.envoyer(YANN, { kind: "text", text: "Stock Huawei ?" });
+    expect(s.appels).toHaveLength(1);
+    expect(s.sent).toHaveLength(1);
+  });
+
+  it("réponse de l'équipe à un client depuis l'appli (écho) : ignorée, rien enregistré", async () => {
+    const s = setup({ etat: "actif" });
+    await s.envoyer(INCONNU, { kind: "echo", text: "Bonjour, oui on a du stock" });
+    expect(s.appels).toHaveLength(0);
+    expect(s.sent).toHaveLength(0);
   });
 
   it("canal coupé : rien ne part à l'agent", async () => {
@@ -140,5 +157,11 @@ describe("agents hors des listes des restos", () => {
   it("sans canal masqué : le stockage est rendu tel quel", () => {
     const brut = createMemoryChannelStore([]);
     expect(masquerCanaux(brut, new Set())).toBe(brut);
+  });
+});
+
+describe("numéros autorisés saisis à la main", () => {
+  it("garde les chiffres, ajoute 590 aux numéros en 0, retire doublons et saisies trop courtes", () => {
+    expect(normaliserNumeros("0690 12 34 56, +590 690 12 34 56 ; 0033612345678\n12")).toEqual(["590690123456", "33612345678"]);
   });
 });

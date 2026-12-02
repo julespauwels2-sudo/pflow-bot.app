@@ -96,6 +96,11 @@ export function createMemoryChannelStore(canaux: Canal[] = [], options: { now?: 
       if (!canal) throw new Error("Canal introuvable");
       canal.etat = etat;
     },
+    async setTestNumeros(canalId, numeros) {
+      const canal = canalList.find((c) => c.id === canalId);
+      if (!canal) throw new Error("Canal introuvable");
+      canal.testNumeros = [...numeros];
+    },
     async getOrCreateContact(canalId, waId, profileName) {
       let contact = [...contacts.values()].find((c) => c.canalId === canalId && c.waId === waId);
       if (!contact) {

@@ -12,9 +12,9 @@
  *
  * Agent WhatsApp hors restauration : un canal confié à un agent externe n'est pas un resto. Il n'est pas dans le CRM
  * (connexion « client hors CRM », sans resto) et a sa propre case sur la page État (« Agents WhatsApp ») ; il est retiré
- * des listes des restos (boîte de réception, canaux, relances, diagnostics) par masquerCanaux. La liste de test du canal
- * ne s'applique pas : le service a sa propre liste de numéros autorisés (pour Cedyan : AGENT_NUMEROS ; les autres
- * reçoivent un message fixe).
+ * des listes des restos (boîte de réception, canaux, relances, diagnostics) par masquerCanaux. Seuls ses numéros
+ * autorisés (liste du canal, réglée dans sa case) parlent à l'agent, en test comme en actif ; les autres sont ignorés
+ * sans rien enregistrer : en coexistence, l'équipe leur répond dans l'appli WhatsApp Business.
  */
 import type { ChannelStore, StoredMessage } from "./types";
 
@@ -105,4 +105,19 @@ export function masquerCanaux(store: ChannelStore, masques: ReadonlySet<string>)
       return typeof v === "function" ? v.bind(cible) : v;
     },
   });
+}
+
+/**
+ * Numéros autorisés saisis à la main (« 0690 12 34 56, +590690654321 ») : chiffres seuls, format WhatsApp (indicatif
+ * sans « + »). Un numéro qui commence par 0 est pris pour la Guadeloupe (590). Doublons et saisies trop courtes retirés.
+ */
+export function normaliserNumeros(saisie: string): string[] {
+  const out = new Set<string>();
+  for (const brut of saisie.split(/[,;\n]+/)) {
+    let d = brut.replace(/\D/g, "");
+    if (d.startsWith("00")) d = d.slice(2);
+    else if (d.startsWith("0")) d = "590" + d.slice(1);
+    if (d.length >= 8 && d.length <= 15) out.add(d);
+  }
+  return [...out];
 }
