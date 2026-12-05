@@ -42,6 +42,16 @@ export const livraisonPayloadSchema = z.object({
   client_tel: z.string().regex(/^\d{6,20}$/),
   texte: text(1024).nullish(),
   bouton: z.object({ texte: text(40), url: z.string().url().max(2000) }).nullish(),
+  /**
+   * 05/12 (pourboire) : une liste à choix au lieu du bouton lien, ex. la note de 1 à 5 étoiles après la livraison.
+   * Le clic du client revient comme une réponse de liste (id préfixé « pflow-note: », traité par note-livraison.ts).
+   */
+  liste: z
+    .object({
+      bouton: text(20),
+      lignes: z.array(z.object({ id: text(200), titre: text(24), description: text(72).nullish() })).min(1).max(10),
+    })
+    .nullish(),
   modele: z
     .object({
       nom: text(200),
@@ -116,8 +126,16 @@ export async function handleLivraisonEvent(payload: LivraisonPayload, deps: Livr
   const contact = await deps.store.getOrCreateContact(canal.id, payload.client_tel);
   const options = sendOptions(canal);
   const lien = payload.bouton ? { kind: "link" as const, text: payload.texte ?? "", url: payload.bouton.url, buttonLabel: payload.bouton.texte } : null;
+  const liste = payload.liste
+    ? {
+        kind: "list" as const,
+        text: payload.texte ?? "",
+        buttonLabel: payload.liste.bouton,
+        items: payload.liste.lignes.map((l) => ({ id: l.id, title: l.titre, ...(l.description ? { description: l.description } : {}) })),
+      }
+    : null;
   // Ce qui s'affiche dans la boîte de réception du resto (le message vu par le client).
-  const contenu = lien ?? { kind: "text" as const, text: payload.texte ?? "" };
+  const contenu = liste ?? lien ?? { kind: "text" as const, text: payload.texte ?? "" };
   // Le message est parti : un échec de l'historique ne doit pas le faire renvoyer (il serait reçu deux fois).
   const garder = async (type: "libre" | "modele", wamid: string | undefined) => {
     try {

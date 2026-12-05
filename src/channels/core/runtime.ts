@@ -21,6 +21,7 @@ import { createGraphClient } from "../whatsapp/graph";
 import { transcriberFromEnv, voiceLimitsFromEnv } from "../voice/transcriber";
 import { agentsExternesFromEnv, masquerCanaux } from "./agent-externe";
 import { orderBridgeFromEnv } from "../pflow-order/pont";
+import { noteLivraisonFromEnv } from "../pflow-order/note-livraison";
 import { demoDirectory } from "@/demos/lifecycle";
 import { loadBotFromWorkspace } from "./bot-loader";
 import { createMemoryChannelStore } from "./memory-store";
@@ -260,6 +261,7 @@ async function buildRuntime(): Promise<ChannelsRuntime> {
         demoAnswer,
         voiceLimits: voiceLimitsFromEnv(),
         orderBridge: storeMode() === "memory" ? undefined : orderBridgeFromEnv(),
+        noteLivraison: storeMode() === "memory" ? undefined : noteLivraisonFromEnv(),
         agentsExternes,
       };
     },
