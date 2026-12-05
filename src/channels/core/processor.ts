@@ -3,12 +3,13 @@
  * réponses partent par l'API Graph. Aucune dépendance à Next.js (testable seul, déplaçable).
  */
 import { createHash } from "node:crypto";
-import { conversationOuverteMinutes, repriseMinutes, runEngine, type AiPort, type OrderBridge, type AiRequest, type AiResult, type EngineResult, type PauseReason, type RecentTurn } from "@/engine";
+import { conversationOuverteMinutes, repriseMinutes, runEngine, type AiPort, type OrderBridge, type AiRequest, type AiResult, type EngineResult, type OutgoingMessage, type PauseReason, type RecentTurn } from "@/engine";
 import { createContactToken } from "@/channels/pflow-order/contact-token";
+import { lireIdNote, TEXTE_SECOURS_NOTE, type NoteLivraison } from "@/channels/pflow-order/note-livraison";
 import type { LoadedBot } from "./bot-loader";
 import { matchKeyword } from "@/engine/match";
 import { parseWebhook } from "../whatsapp/parse";
-import type { Canal, ChannelSender, ChannelStore, InboundEvent, StatusEvent, StoredMessage } from "./types";
+import type { Canal, ChannelContact, ChannelSender, ChannelStore, InboundEvent, StatusEvent, StoredMessage } from "./types";
 import { sendOptions } from "./send-options";
 import { DEFAULT_VOICE_LIMITS, type Transcriber, type VoiceLimits } from "../voice/transcriber";
 import { audioDurationSeconds } from "../voice/duration";
@@ -60,6 +61,8 @@ export interface ProcessorDeps {
   voiceLimits?: VoiceLimits;
   /** Pont PFlow Order (suivi, annulation : étape C5). Absent : le bloc Commande répond un texte de repli. */
   orderBridge?: OrderBridge;
+  /** Note de livraison par WhatsApp vers PFlow Order (05/12). Absente : « Merci pour votre note » seulement. */
+  noteLivraison?: NoteLivraison;
   /** Canaux confiés à un agent externe (src/channels/core/agent-externe.ts), par id de canal. */
   agentsExternes?: AgentsExternes;
   /** Tests : remplace fetch pour l'appel à l'agent externe. */
@@ -165,6 +168,10 @@ async function processInbound(event: InboundEvent, deps: ProcessorDeps, report: 
     statut: "recu",
   });
   if (event.ignored) return skip(`message ${event.type} : pas de réponse`);
+
+  // Note de la livraison (05/12) : la réponse à la liste « Noter » va à PFlow Order, jamais au bot du resto.
+  const noteLiv = event.message.kind === "list_reply" || event.message.kind === "button_reply" ? lireIdNote(event.message.id) : null;
+  if (noteLiv) return repondreNoteLivraison(event, noteLiv, canal, contact, deps, report);
 
   // Canal confié à un agent externe (ex. assistant du QG Cedyan) : ni flux, ni IA de PFlow Bots.
   const agentExterne = deps.agentsExternes?.[canal.id];
@@ -388,6 +395,44 @@ async function processInbound(event: InboundEvent, deps: ProcessorDeps, report: 
 
 /** Raison d'un message reçu laissé sans réponse (null si le bot a répondu). Codes lus par la boîte de réception. */
 /** Texte quand PFlow Order ne répond pas : le client sait que c'est noté, et qui appeler. */
+/**
+ * La note de livraison choisie dans la liste WhatsApp : PFlow Order l'enregistre et rend la réponse (pourboire, ou
+ * « dites-nous ce qui n'a pas été »). Le client vient d'écrire : la fenêtre de 24 h est rouverte, la réponse est gratuite.
+ */
+async function repondreNoteLivraison(
+  event: InboundEvent,
+  note: { jeton: string; etoiles: number },
+  canal: Canal,
+  contact: ChannelContact,
+  deps: ProcessorDeps,
+  report: ProcessReport,
+): Promise<void> {
+  const now = deps.now ? deps.now() : new Date();
+  let reponse: OutgoingMessage | null = null;
+  if (deps.noteLivraison) {
+    try {
+      reponse = await deps.noteLivraison(note);
+    } catch (error) {
+      report.errors.push(`Note de livraison : ${message(error)}`);
+    }
+  } else report.errors.push("Note de livraison : pont PFlow Order absent (PFLOW_ORDER_PONT_CLE)");
+  const out: OutgoingMessage = reponse ?? { kind: "text", text: TEXTE_SECOURS_NOTE };
+  await deps.graph.markRead(canal.accountId, event.wamid, false, event.waId).catch(() => undefined);
+  let sent = 0;
+  try {
+    const wamid = await deps.graph.send(canal.accountId, event.waId, out, sendOptions(canal));
+    await deps.store.addMessage({ canalId: canal.id, contactId: contact.id, sens: "sortant", auteur: "bot", wamid, type: out.kind, contenu: out, statut: "envoye" });
+    sent = 1;
+  } catch (error) {
+    await deps.store.addMessage({ canalId: canal.id, contactId: contact.id, sens: "sortant", auteur: "bot", type: out.kind, contenu: out, statut: "echec", erreur: message(error) });
+    report.errors.push(`Envoi à ${event.waId} : ${message(error)}`);
+  }
+  // Le client a écrit : sa fenêtre de 24 h repart d'ici (rien d'autre ne change dans sa conversation avec le bot).
+  await deps.store.saveContact({ ...contact, state: { ...contact.state, lastInboundAt: now.toISOString() } });
+  report.handled.push({ wamid: event.wamid, outgoing: sent });
+  await deps.store.finishEvent(event.plateforme, event.wamid);
+}
+
 export const FOLLOW_FALLBACK_TEXT = (numero: string) =>
   `C'est noté ✅ Je n'arrive pas à consulter la commande n° ${numero} pour l'instant 🙏 Si besoin, appelez directement le restaurant.`;
 
